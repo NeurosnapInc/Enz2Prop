@@ -15,7 +15,7 @@ One independent scalar regressor per endpoint and seed.
 | Head | Concatenated1536 ->256/LN/GELU/dropout ->128/LN/GELU/dropout ->1 |
 | Output | Standardized scalar; inverse TRAIN scaler yields log10 target |
 
-Dropout is0.1 in new local, attention, feed-forward and head modules. The trunk
+Dropout is 0.1 in new local, attention, feed-forward and head modules. The trunk
 retains the pretrained asset's hyperparameters. Total:13,498,117 parameters,
 114 parameter tensors, excluding frozen ESM2. Parameter names match the archived
 D01 state dictionary. `build_model` strictly loads the native trunk; bundle loading
