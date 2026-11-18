@@ -1,10 +1,10 @@
 import copy
 import pytest
 
-from enzpred.data import row_signature
-from enzpred.ensemble import aggregate, uniform_mean, read_manifest
-from enzpred.experiments import compare
-from enzpred.provenance import write_json
+from enz2prop.data import row_signature
+from enz2prop.ensemble import aggregate, uniform_mean, read_manifest
+from enz2prop.experiments import compare
+from enz2prop.provenance import write_json
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_comparison_contract(saved, tmp_path):
 
 def test_bad_weights_fail(saved):
     manifest, _, _ = saved
-    from enzpred.provenance import read_json
+    from enz2prop.provenance import read_json
 
     value = read_json(manifest)
     value["members"][0]["weight"]["numerator"] = 2

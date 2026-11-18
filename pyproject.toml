@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "enzpred"
+name = "enz2prop"
 version = "0.1.0"
 description = "D01 enzyme kinetics prediction and reproducible ablations"
 readme = "README.md"
@@ -14,10 +14,10 @@ dependencies = ["numpy>=1.26", "torch>=2.4", "chemprop==2.2.1"]
 dev = ["pytest>=8", "ruff>=0.9"]
 
 [project.scripts]
-enzpred = "enzpred.cli:main"
+enz2prop = "enz2prop.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["enzpred*"]
+include = ["enz2prop*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

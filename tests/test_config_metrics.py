@@ -2,8 +2,8 @@ import math
 from pathlib import Path
 import pytest
 
-from enzpred.config import Config, TrainConfig, differences, load_config
-from enzpred.metrics import evaluate_metrics, register_metric, METRICS
+from enz2prop.config import Config, TrainConfig, differences, load_config
+from enz2prop.metrics import evaluate_metrics, register_metric, METRICS
 
 ROOT = Path(__file__).resolve().parents[1]
 

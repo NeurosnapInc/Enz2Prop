@@ -5,7 +5,7 @@ import json
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="enzpred")
+    parser = argparse.ArgumentParser(prog="enz2prop")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("config", help="Resolve configuration without model calls")
     p.add_argument("path")

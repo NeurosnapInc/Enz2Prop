@@ -4,9 +4,9 @@ import pytest
 import torch
 from torch import nn
 
-from enzpred.config import TrainConfig
-from enzpred.data import train_scaler
-from enzpred.train import epoch_plans, rate_factor, make_optimizer, loss_sum
+from enz2prop.config import TrainConfig
+from enz2prop.data import train_scaler
+from enz2prop.train import epoch_plans, rate_factor, make_optimizer, loss_sum
 
 
 def test_plans_match_original_and_no_rng_side_effect():

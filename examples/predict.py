@@ -3,8 +3,8 @@
 import argparse
 import json
 
-from enzpred import Predictor
-from enzpred.data import Dataset
+from enz2prop import Predictor
+from enz2prop.data import Dataset
 
 
 def main():

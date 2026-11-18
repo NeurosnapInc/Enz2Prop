@@ -5,9 +5,9 @@ import torch
 from chemprop.featurizers import SimpleMoleculeMolGraphFeaturizer
 from rdkit import Chem
 
-from enzpred.data import Dataset, validate_rows
-from enzpred.features import FEATURE_CONTRACT, GRAPH_CONTRACT
-from enzpred.provenance import binding, write_json
+from enz2prop.data import Dataset, validate_rows
+from enz2prop.features import FEATURE_CONTRACT, GRAPH_CONTRACT
+from enz2prop.provenance import binding, write_json
 
 
 @pytest.fixture

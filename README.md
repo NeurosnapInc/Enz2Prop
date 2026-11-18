@@ -1,4 +1,4 @@
-# EnzPred
+# Enz2Prop
 
 Training, inference and ablations for enzyme kinetics prediction. D01 uses frozen
 ESM2 residue features, fine-tuned CheMeleon and bidirectional residue/atom attention.
@@ -17,16 +17,16 @@ ruff check .
 
 ## Predict
 
-The selected weights are private: [dn-gh/EnzPred-D01](https://huggingface.co/dn-gh/EnzPred-D01).
+The selected weights are private: [Enz2Prop D01 weights](https://huggingface.co/dn-gh/EnzPred-D01).
 The pinned revision is in [manifests/d01.json](manifests/d01.json).
 Download directly to the machine holding your scientific inputs.
 
 ```python
-from enzpred import Predictor
-from enzpred.data import Dataset
+from enz2prop import Predictor
+from enz2prop.data import Dataset
 
 data = Dataset('/remote/data/km.json')
-predictor = Predictor.from_manifest('/remote/models/EnzPred-D01/ensemble.json', device='cuda:0')
+predictor = Predictor.from_manifest('/remote/models/Enz2Prop-D01/ensemble.json', device='cuda:0')
 predictions = predictor.predict(pairs, data=data, endpoints=['km', 'kcat', 'kcat_over_km'])
 ```
 
@@ -37,7 +37,7 @@ encoder. Ensembles average log10 predictions; efficiency is not a derived quotie
 ## Train and ablate
 
 ```bash
-enzpred train --config configs/reference/d01.toml \
+enz2prop train --config configs/reference/d01.toml \
   --dataset /remote/data/km.json --chemeleon /remote/assets/chemeleon_mp.pt \
   --seed 0 --device cuda:0 --output /remote/runs/d01-km-seed0
 ```

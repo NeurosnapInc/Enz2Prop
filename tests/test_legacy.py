@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from enzpred import checkpoints
-from enzpred.provenance import binding, write_json, read_json, sha256
+from enz2prop import checkpoints
+from enz2prop.provenance import binding, write_json, read_json, sha256
 
 
 def test_export_legacy_without_model_construction(tmp_path, monkeypatch):

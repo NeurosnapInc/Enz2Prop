@@ -1,14 +1,14 @@
 # Checkpoints and ensembles
 
 Selected pretrained weights are in the private Hugging Face repository
-[dn-gh/EnzPred-D01](https://huggingface.co/dn-gh/EnzPred-D01).
+[Enz2Prop D01 weights](https://huggingface.co/dn-gh/EnzPred-D01).
 Use the revision in `manifests/d01.json` when downloading on the execution machine:
 
 ```bash
-hf download dn-gh/EnzPred-D01 --revision REVISION --local-dir /remote/models/EnzPred-D01
+hf download dn-gh/EnzPred-D01 --revision REVISION --local-dir /remote/models/Enz2Prop-D01
 ```
 
-Load `/remote/models/EnzPred-D01/ensemble.json` with `Predictor.from_manifest`.
+Load `/remote/models/Enz2Prop-D01/ensemble.json` with `Predictor.from_manifest`.
 All 30 checkpoint paths are relative. Each bundle includes its endpoint scaler
 and fine-tuned CheMeleon weights; cached ESM2 features remain external.
 
@@ -38,8 +38,8 @@ historical full D01 ensemble uses all three endpoints and seeds0..90 by10.
 ```
 
 ```bash
-enzpred freeze /remote/specs/selection.json /remote/ensembles/frozen.json
-enzpred evaluate --checkpoint /remote/bundles/km-seed0.pt --sha256 ACTUAL_SHA256 \
+enz2prop freeze /remote/specs/selection.json /remote/ensembles/frozen.json
+enz2prop evaluate --checkpoint /remote/bundles/km-seed0.pt --sha256 ACTUAL_SHA256 \
   --dataset /remote/data/km.json --split test --device cuda:0 \
   --frozen-manifest /remote/ensembles/frozen.json --output /remote/predictions/km-seed0-test.json
 ```
@@ -50,7 +50,7 @@ frozen manifest before reading those labels. Evaluate each selected member using
 its hash and then pass all saved prediction files to aggregation:
 
 ```bash
-enzpred aggregate --manifest /remote/ensembles/frozen.json --endpoint km \
+enz2prop aggregate --manifest /remote/ensembles/frozen.json --endpoint km \
   --output /remote/results/km-test.json \
   /remote/predictions/km-seed0-test.json /remote/predictions/km-seed10-test.json
 ```

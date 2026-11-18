@@ -4,13 +4,13 @@ import pytest
 import torch
 from torch import nn
 
-from enzpred import Predictor
-from enzpred import train, checkpoints
-from enzpred.config import Config, TrainConfig
-from enzpred.data import row_signature
-from enzpred.ensemble import freeze
-from enzpred.evaluate import evaluate_bundle
-from enzpred.provenance import binding, read_json, write_json, sha256
+from enz2prop import Predictor
+from enz2prop import train, checkpoints
+from enz2prop.config import Config, TrainConfig
+from enz2prop.data import row_signature
+from enz2prop.ensemble import freeze
+from enz2prop.evaluate import evaluate_bundle
+from enz2prop.provenance import binding, read_json, write_json, sha256
 
 
 class EmptyGraph:

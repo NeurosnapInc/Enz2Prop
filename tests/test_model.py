@@ -7,9 +7,9 @@ from chemprop.nn import BondMessagePassing
 from chemprop.featurizers import SimpleMoleculeMolGraphFeaturizer
 from rdkit import Chem
 
-from enzpred.models.d01 import D01
-from enzpred.config import ModelConfig
-from enzpred.data import collate
+from enz2prop.models.d01 import D01
+from enz2prop.config import ModelConfig
+from enz2prop.data import collate
 
 HP = dict(d_v=72, d_e=14, d_h=2048, depth=6, bias=False, dropout=0.0, undirected=False)
 

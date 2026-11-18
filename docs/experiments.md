@@ -33,8 +33,8 @@ Paths resolve relative to the plan. Resolve first, inspect the resulting receipt
 then execute on the allocated remote machine:
 
 ```bash
-enzpred plan /remote/plans/ablation.json /remote/plans/resolved.json
-enzpred run-plan /remote/plans/resolved.json --receipt /remote/plans/execution.json
+enz2prop plan /remote/plans/ablation.json /remote/plans/resolved.json
+enz2prop run-plan /remote/plans/resolved.json --receipt /remote/plans/execution.json
 ```
 
 Source hashes and dataset/asset hashes must still match. Duplicate run IDs/output
@@ -56,7 +56,7 @@ a finite number or `None` for an undefined statistic. Register it before invokin
 the Python training/evaluation interface:
 
 ```python
-from enzpred.metrics import register_metric
+from enz2prop.metrics import register_metric
 
 def max_absolute_error(targets, predictions):
     return max(abs(y-p) for y, p in zip(targets, predictions))
@@ -78,7 +78,7 @@ Decimal50 check. Custom metrics need their own numerical validation tests.
 ## Compare
 
 ```bash
-enzpred compare /remote/results/reference-km-val.json /remote/results/ablation-km-val.json
+enz2prop compare /remote/results/reference-km-val.json /remote/results/ablation-km-val.json
 ```
 
 Both files are compact outputs of `aggregate`. Comparison requires identical
