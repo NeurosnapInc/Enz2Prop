@@ -42,8 +42,8 @@ historical full D01 ensemble uses all three endpoints and seeds0..90 by10.
 ```
 
 ```bash
-enz2prop freeze /remote/specs/selection.json /remote/ensembles/frozen.json
-enz2prop evaluate --checkpoint /remote/bundles/km-seed0.pt --sha256 ACTUAL_SHA256 \
+uv run --locked enz2prop freeze /remote/specs/selection.json /remote/ensembles/frozen.json
+uv run --locked enz2prop evaluate --checkpoint /remote/bundles/km-seed0.pt --sha256 ACTUAL_SHA256 \
   --dataset /remote/data/km.json --split test --device cuda:0 \
   --frozen-manifest /remote/ensembles/frozen.json --output /remote/predictions/km-seed0-test.json
 ```
@@ -54,7 +54,7 @@ frozen manifest before reading those labels. Evaluate each selected member using
 its hash and then pass all saved prediction files to aggregation:
 
 ```bash
-enz2prop aggregate --manifest /remote/ensembles/frozen.json --endpoint km \
+uv run --locked enz2prop aggregate --manifest /remote/ensembles/frozen.json --endpoint km \
   --output /remote/results/km-test.json \
   /remote/predictions/km-seed0-test.json /remote/predictions/km-seed10-test.json
 ```

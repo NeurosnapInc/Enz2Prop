@@ -53,9 +53,8 @@ The first nine rows cross three protein encoders with three molecular encoders. 
 
 All three architecture ablations use the reference protein and molecule encoders. The plotted MAEs are point estimates on each cohort. OOD cohorts overlap and the smallest efficiency cohort has 35 measurements.
 
-To regenerate all four result figures from this checkout, install the plot dependencies and run the script.
+Regenerate all four figures from the checkout with the locked plotting dependencies.
 
 ```bash
-python -m pip install -e '.[plots]'
-python scripts/plot_results.py
+uv run --locked --extra plots python scripts/plot_results.py
 ```

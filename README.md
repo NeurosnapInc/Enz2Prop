@@ -6,10 +6,10 @@ Enz2Prop predicts three measured enzyme kinetic quantities from a protein sequen
 
 ## Predict
 
-Install PyTorch for your device, then install the raw-input dependencies from the checkout.
+From the checkout, use uv to create the Python 3.12 environment with the locked PyTorch and raw-input dependencies.
 
 ```bash
-python -m pip install -e '.[inference]'
+uv sync --locked --extra inference
 ```
 
 Supply the verified ensemble checkpoint on the execution machine. The bundle includes both encoders, all three fitted members, their training scalers, and the vocabulary. The checkpoint must be supplied separately. [Checkpoint identity](manifests/enz2prop.json)
@@ -26,8 +26,8 @@ log10_kinetics = model.predict(sequence, substrate_smiles)
 The reference config trains one joint model per seed. Supply a directory with the three endpoint manifests and matching frozen feature banks. Use separate output directories for seeds 0, 10, and 20. [Dataset format](docs/data-contract.md)
 
 ```bash
-enz2prop config configs/reference/enz2prop.toml
-enz2prop train --config configs/reference/enz2prop.toml \
+uv run --locked enz2prop config configs/reference/enz2prop.toml
+uv run --locked enz2prop train --config configs/reference/enz2prop.toml \
   --dataset /data/catlog/esm2-650m-chemeleon --seed 0 --device cuda:0 --output runs/seed-0
 ```
 
@@ -42,3 +42,12 @@ On the CatLog random holdout, reference MAE was **0.456** for Km, **0.507** for 
 ![Absolute MAE at four OOD sequence-identity cutoffs](docs/figures/benchmark-ood-mae.svg)
 
 [Encoder and architecture plots, absolute MAEs and sample counts](docs/results/README.md)
+
+## Development
+
+Run the tests and lint checks from the checkout.
+
+```bash
+uv run --locked --extra dev pytest
+uv run --locked --extra dev ruff check .
+```

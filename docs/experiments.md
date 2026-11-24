@@ -37,8 +37,8 @@ Paths resolve relative to the plan. Resolve first, inspect the resulting receipt
 then execute on the allocated remote machine:
 
 ```bash
-enz2prop plan /remote/plans/ablation.json /remote/plans/resolved.json
-enz2prop run-plan /remote/plans/resolved.json --receipt /remote/plans/execution.json
+uv run --locked enz2prop plan /remote/plans/ablation.json /remote/plans/resolved.json
+uv run --locked enz2prop run-plan /remote/plans/resolved.json --receipt /remote/plans/execution.json
 ```
 
 Source hashes and dataset/asset hashes must still match. Duplicate run IDs/output
@@ -82,7 +82,7 @@ Decimal50 check. Custom metrics need their own numerical validation tests.
 ## Compare
 
 ```bash
-enz2prop compare /remote/results/reference-km-val.json /remote/results/ablation-km-val.json
+uv run --locked enz2prop compare /remote/results/reference-km-val.json /remote/results/ablation-km-val.json
 ```
 
 Both files are compact outputs of `aggregate`. Comparison requires identical
@@ -100,7 +100,7 @@ projections accept 1,152 channels. Install the `esmc` optional dependency
 on the execution host to prepare the features.
 
 ```bash
-python scripts/cache_esmc.py /remote/data/manifests /remote/encoder /remote/esmc-cache
+uv run --locked --extra esmc python scripts/cache_esmc.py /remote/data/manifests /remote/encoder /remote/esmc-cache
 ```
 
 Supply the local snapshot of `biohub/ESMC-600M` at revision
@@ -152,5 +152,5 @@ and their target scalers. Pass a raw protein sequence and substrate SMILES to
 get the three ensemble predictions in log10 units.
 
 ```bash
-python -m enz2prop.joint_inference "$CHECKPOINT" "$PROTEIN_SEQUENCE" "$SUBSTRATE_SMILES" --device cuda
+uv run --locked --extra inference python -m enz2prop.joint_inference "$CHECKPOINT" "$PROTEIN_SEQUENCE" "$SUBSTRATE_SMILES" --device cuda
 ```
