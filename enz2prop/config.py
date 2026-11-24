@@ -12,11 +12,11 @@ ENDPOINTS = ("km", "kcat", "kcat_over_km")
 
 @dataclass(frozen=True)
 class ModelConfig:
-    name: str = "d01"
+    name: str = "enz2prop"
     local_layers: int = 2
     interaction_layers: int = 2
     global_skips: bool = True
-    freeze_chem: bool = False
+    freeze_chem: bool = True
     dropout: float = 0.1
 
     protein_encoder: str = "esm2_t33_650M_UR50D"
@@ -35,7 +35,7 @@ class ModelConfig:
             raise ValueError("Interaction width must be a positive multiple of four")
         if self.protein_encoder not in PROTEIN_CONTRACTS:
             raise ValueError(f"Unknown protein encoder: {self.protein_encoder}")
-        if self.name not in ("enz2prop", "d01", "kermt_cached"):
+        if self.name not in ("enz2prop", "kermt_cached"):
             raise ValueError(f"Unknown model: {self.name}")
         if self.molecule_encoder not in ATOM_CONTRACTS:
             raise ValueError("Unknown molecular encoder")
@@ -48,8 +48,6 @@ class ModelConfig:
                 )
         elif self.uniform_attention or self.tied_exchange or self.molecule_encoder != "chemeleon":
             raise ValueError("Joint model options require enz2prop")
-        if self.name == "kermt_cached" and self.freeze_chem:
-            raise ValueError("Cached KERMT features already have a frozen encoder")
         for n in (self.local_layers, self.interaction_layers):
             if type(n) is not int or not 0 <= n <= 2:
                 raise ValueError("Layer counts must be integers in [0, 2]")
@@ -64,7 +62,7 @@ class TrainConfig:
     epochs: int = 80
     patience: int = 12
     batch_size: int = 32
-    microbatch: int = 4
+    microbatch: int = 32
     warmup_epochs: int = 3
     lr_new: float = 3e-4
     lr_pretrained: float = 1e-5
@@ -74,7 +72,7 @@ class TrainConfig:
     beta: float = 0.5
     selection_metric: str = "mae"
     selection_mode: str = "min"
-    preload_features: bool = False
+    preload_features: bool = True
     metrics: list[str] = field(default_factory=lambda: ["mae", "rmse", "r2", "spearman"])
 
     def __post_init__(self):

@@ -1,4 +1,0 @@
-extends = "../reference/d01.toml"
-
-[model]
-interaction_layers = 0

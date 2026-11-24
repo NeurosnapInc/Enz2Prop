@@ -17,7 +17,7 @@ Supply the verified ensemble checkpoint on the execution machine. The bundle inc
 ```python
 from enz2prop import Predictor
 
-model = Predictor.from_checkpoint("Enz2Prop-SharedFirst-ESM2-CheMeleon-x3.pt", device="cuda")
+model = Predictor.from_checkpoint("Enz2Prop-ESM2-CheMeleon-x3.pt", device="cuda")
 log10_kinetics = model.predict(sequence, substrate_smiles)
 ```
 

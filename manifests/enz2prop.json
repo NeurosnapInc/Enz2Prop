@@ -1,7 +1,7 @@
 {
   "format": "shared-first-esm2-chem-v1",
-  "filename": "Enz2Prop-SharedFirst-ESM2-CheMeleon-x3.pt",
-  "sha256": "28c09ee0d7f23f91084c59dc2d24c12cae8584c1600e46226dcb8d27534078d1",
+  "filename": "Enz2Prop-ESM2-CheMeleon-x3.pt",
+  "sha256": "c01797951bcc7e4f5e2fcbb02134794daec003b9177db23ea50a633bd623c4c8",
   "seeds": [
     0,
     10,

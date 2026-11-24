@@ -6,8 +6,7 @@ from torch import nn
 from ..config import ENDPOINTS, ModelConfig
 from ..contracts import ATOM_CONTRACTS
 from ..contracts import KERMT_CONTRACT, PROTEIN_CONTRACTS
-from .blocks import Exchange, Local, mask, mean, pool
-from .d01 import scalar_head
+from .blocks import Exchange, Local, mask, mean, pool, scalar_head
 
 
 class EndpointBranch(nn.Module):

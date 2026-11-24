@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_reference_and_ablation():
-    reference = load_config(ROOT / "configs/reference/d01.toml")
-    candidate = load_config(ROOT / "configs/ablations/no-global-skips.toml")
+    reference = load_config(ROOT / "configs/reference/enz2prop.toml")
+    candidate = load_config(ROOT / "configs/ablations/joint/no-global-skips.toml")
     assert reference == Config()
     assert differences(reference, candidate) == {
         "model.global_skips": {"reference": True, "candidate": False}

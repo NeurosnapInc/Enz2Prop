@@ -1,4 +1,0 @@
-extends = "../reference/d01.toml"
-
-[model]
-freeze_chem = true

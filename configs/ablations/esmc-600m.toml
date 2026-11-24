@@ -1,4 +1,0 @@
-extends = "../reference/d01.toml"
-
-[model]
-protein_encoder = "esmc_600m"

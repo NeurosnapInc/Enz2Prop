@@ -10,7 +10,7 @@ def main(argv=None):
     p = commands.add_parser("config", help="Resolve configuration without model calls")
     p.add_argument("path")
     p = commands.add_parser("train", help="Train one seed into a new directory")
-    p.add_argument("--molecule-checkpoint", "--chemeleon", dest="molecule_checkpoint")
+    p.add_argument("--molecule-checkpoint")
     for option in ("config", "dataset", "output"):
         p.add_argument("--" + option, required=True)
     p.add_argument("--seed", type=int, required=True)
@@ -30,9 +30,6 @@ def main(argv=None):
     p.add_argument("--output", required=True)
     p.add_argument("--metrics", nargs="+", default=["mae", "rmse", "r2", "spearman"])
     p.add_argument("predictions", nargs="+")
-    p = commands.add_parser("export-legacy", help="Export an archived checkpoint on its owner host")
-    p.add_argument("spec")
-    p.add_argument("output")
     p = commands.add_parser("plan", help="Resolve finite ablation runs without executing")
     p.add_argument("spec")
     p.add_argument("output")
@@ -87,11 +84,6 @@ def main(argv=None):
         result = aggregate(
             args.manifest, args.predictions, args.endpoint, args.output, names=args.metrics
         )
-    elif args.command == "export-legacy":
-        from .checkpoints import export_legacy
-
-        export_legacy(args.spec, args.output)
-        result = {"exported": args.output}
     elif args.command == "plan":
         from .experiments import resolve_plan
 

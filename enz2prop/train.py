@@ -9,13 +9,13 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from .checkpoints import CHEMELEON_SHA256, save_bundle
+from .checkpoints import save_bundle
 from .config import Config, differences
 from .data import Dataset, train_scaler, to_device
 from .evaluate import predict_member, score, prediction_document
 from .features import KERMT_CONTRACT
 from .metrics import METRICS
-from .models.d01 import build_model
+from .models.kermt import KermtEndpoint
 from .provenance import sha256, source_record, runtime_record, write_json
 
 
@@ -104,12 +104,11 @@ def fit(config, dataset, asset, output, *, seed, device="cuda", resident_store=N
         raise ValueError("Unregistered metric")
     if METRICS[c.selection_metric].direction != c.selection_mode:
         raise ValueError("Selection mode disagrees with metric direction")
-    cached_atoms = config.model.name == "kermt_cached"
-    asset_sha = KERMT_CONTRACT["weights"] if cached_atoms else CHEMELEON_SHA256
+    asset_sha = KERMT_CONTRACT["weights"]
     if sha256(asset) != asset_sha:
         raise ValueError("Public encoder checkpoint hash mismatch")
     data = Dataset(dataset)
-    if cached_atoms != (data.spec.get("graph_contract") == KERMT_CONTRACT):
+    if data.spec.get("graph_contract") != KERMT_CONTRACT:
         raise ValueError("Training config and molecular features differ")
     if data.spec["features_contract"]["encoder"] != config.model.protein_encoder:
         raise ValueError("Training config and dataset protein encoders differ")
@@ -170,7 +169,7 @@ def fit(config, dataset, asset, output, *, seed, device="cuda", resident_store=N
             data.resident_features(device, resident_store)
         set_seed(seed)
         counts["factories"] += 1
-        model, hp = build_model(config.model, checkpoint=asset)
+        model = KermtEndpoint(config.model)
         write_json(
             output / "model.json",
             {
@@ -256,7 +255,7 @@ def fit(config, dataset, asset, output, *, seed, device="cuda", resident_store=N
                     config=config,
                     endpoint=data.endpoint,
                     scaler=scale,
-                    chem_hparams=hp,
+                    chem_hparams=KERMT_CONTRACT,
                     provenance=provenance,
                     selection=current,
                 )
@@ -278,7 +277,7 @@ def fit(config, dataset, asset, output, *, seed, device="cuda", resident_store=N
                 config=config,
                 endpoint=data.endpoint,
                 scaler=scale,
-                chem_hparams=hp,
+                chem_hparams=KERMT_CONTRACT,
                 provenance=provenance,
                 selection=current,
             )

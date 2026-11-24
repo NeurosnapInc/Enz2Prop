@@ -65,7 +65,7 @@ class FeatureStore:
         if not torch.isfinite(v).all() or not torch.isfinite(e).all():
             raise ValueError(f"Nonfinite graph: {key}")
         # Native Chemprop2.2.1 emits float32 atoms and float64 bonds; batching
-        # converts both to float32 exactly as in the archived D01 data path.
+        # converts both to float32.
         if v.dtype not in (torch.float32, torch.float64) or e.dtype not in (
             torch.float32,
             torch.float64,

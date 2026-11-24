@@ -1,4 +1,4 @@
-"""D01 masked pooling, local residue blocks and bidirectional attention."""
+"""Masked pooling, local residue blocks and bidirectional attention."""
 
 import math
 import torch
@@ -99,3 +99,17 @@ class Exchange(nn.Module):
         p = mask(p + self.p_gate.sigmoid() * self.drop(dp), pv)
         a = mask(a + self.a_gate.sigmoid() * self.drop(da), av)
         return mask(p + self.drop(self.p_ff(p)), pv), mask(a + self.drop(self.a_ff(a)), av)
+
+
+def scalar_head(width, global_skips, dropout):
+    return nn.Sequential(
+        nn.Linear((6 if global_skips else 4) * width, width),
+        nn.LayerNorm(width),
+        nn.GELU(),
+        nn.Dropout(dropout),
+        nn.Linear(width, width // 2),
+        nn.LayerNorm(width // 2),
+        nn.GELU(),
+        nn.Dropout(dropout),
+        nn.Linear(width // 2, 1),
+    )

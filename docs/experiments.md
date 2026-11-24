@@ -2,32 +2,21 @@
 
 Use [the reference joint model](../configs/reference/enz2prop.toml) and its [15 ablations](../configs/ablations/joint) for the measured encoder and architecture comparisons. The train command takes a dataset directory containing the three endpoint manifests. Explicit joint plans use this directory for `dataset` and omit the molecule checkpoint field.
 
-## Archived independent-endpoint recipes
-
-Keep `configs/reference/d01.toml` fixed. New TOML files may extend it and override
-declared fields. Unknown keys fail. Inheritance is resolved before execution;
-cycles fail. The complete resolved configuration and differences are saved.
-
-Examples in `configs/ablations/` are definitions only. No ablations were launched
-while creating this repository. Each future campaign needs its own finite seeds,
-endpoints, resource allocation and operation budget before execution.
-
 ## Explicit plans
 
 An experiment plan lists every run, avoiding implicit expansion:
 
 ```json
 {
-  "reference": "../configs/reference/d01.toml",
+  "reference": "../configs/reference/enz2prop.toml",
   "runs": [
     {
-      "id": "no-skips-km-seed0",
-      "config": "../configs/ablations/no-global-skips.toml",
-      "dataset": "/remote/data/km.json",
-      "chemeleon": "/remote/assets/chemeleon_mp.pt",
+      "id": "no-skips-seed0",
+      "config": "../configs/ablations/joint/no-global-skips.toml",
+      "dataset": "/remote/data/esm2-650m-chemeleon",
       "seed": 0,
       "device": "cuda:0",
-      "output": "/remote/runs/no-skips-km-seed0"
+      "output": "/remote/runs/no-skips-seed0"
     }
   ]
 }
@@ -47,11 +36,7 @@ resumption, GPU provisioning, host leases or process supervision are hidden in t
 runner. Use the existing external resource controller for those responsibilities.
 Do not launch competing campaigns merely because a device has spare memory.
 
-One run writes `run.json`, `model.json`, `history.json`, `counts.json`, `best.pt`,
-`last.pt`, `best-val.json`, and either `COMPLETE.json` or `FAILED.json`.
-`run.json` records the finite forward/backward/update caps before model construction.
-Budgets include validation at each epoch plus one selected replay; TEST budget is0.
-Every fit uses a fresh model/optimizer and the pinned public pretrained trunk.
+Each joint fit writes its resolved plan, training history, selected `best.pt`, and per-endpoint validation predictions. The three measured targets share the same selected epoch.
 
 ## Add metrics
 
@@ -93,9 +78,9 @@ The initial repository does not automatically redesign, promote, sweep or select
 
 ## ESM Cambrian 600M
 
-Use `configs/ablations/esmc-600m.toml` to replace the frozen ESM2 residue
+Use `configs/ablations/joint/esmc-600m-chemeleon.toml` to replace the frozen ESM2 residue
 encoder. Both local blocks, both atom–residue exchange blocks, the global
-skip connections, and the training recipe follow D01. The protein input
+skip connections, and the training recipe follow the joint reference. The protein input
 projections accept 1,152 channels. Install the `esmc` optional dependency
 on the execution host to prepare the features.
 
@@ -115,7 +100,7 @@ endpoint manifests for training. Compare equal-weight ensembles with seeds
 The `configs/ablations/esmc-kermt.toml` member consumes frozen ESM Cambrian
 600M residues and frozen NV-KERMT-70M-v2 atom states. It retains both original
 256-wide, four-head bidirectional exchange blocks, both local protein blocks,
-the global skips, and the D01 readout. KERMT runs separately on each molecule
+the global skips, and an endpoint-specific scalar readout. KERMT runs separately on each molecule
 with its released RDKit graph settings. The arithmetic mean of its atom-from-atom
 and atom-from-bond states gives one 800-dimensional vector per real atom.
 The trainable checkpoint contains the two input projections, interaction network,
@@ -133,8 +118,7 @@ and reuses their device-resident tensors across all nine fits. The trainer write
 The width ablation uses `configs/ablations/esmc-kermt-width64.toml` and the
 same published train/validation memberships as the 256-wide model. Train
 seeds 0, 10, and 20 once for each endpoint, then average their validation
-predictions with equal weights. Compare against the saved 256-wide KERMT and
-D01 three-member results. The three seeds measure initialization variability
+predictions with equal weights. Compare against the saved 256-wide KERMT three-member results. The three seeds measure initialization variability
 on this one split.
 
 ## Shared first exchange

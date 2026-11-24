@@ -1,6 +1,5 @@
 """Offline raw sequence and SMILES prediction with the released joint checkpoint."""
 
-from dataclasses import replace
 import math
 import torch
 from chemprop.data import BatchMolGraph
@@ -44,10 +43,10 @@ class RawPredictor:
         self.vocab = {v: i for i, v in enumerate(p["vocabulary"])}
         self.members = []
         for m in p["members"]:
-            model = from_dict(m["config"]).model
-            if model.name != "d01" or not model.freeze_chem:
-                raise ValueError("Unexpected reference checkpoint configuration")
-            net = Enz2Prop(replace(model, name="enz2prop"))
+            # The bundle format identifies the joint architecture for every member.
+            config = m["config"]
+            model = from_dict({**config, "model": {**config["model"], "name": "enz2prop"}}).model
+            net = Enz2Prop(model)
             net.load_state_dict(m["state_dict"], strict=True)
             self.members.append((net.to(device).eval(), m["scalers"]))
 

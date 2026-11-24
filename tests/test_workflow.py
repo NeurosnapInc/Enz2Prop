@@ -6,6 +6,7 @@ from torch import nn
 
 from enz2prop import Predictor
 from enz2prop import train, checkpoints
+from enz2prop.contracts import KERMT_CONTRACT
 from enz2prop.config import Config, ModelConfig, TrainConfig
 from enz2prop.data import row_signature
 from enz2prop.ensemble import freeze
@@ -19,9 +20,9 @@ class EmptyGraph:
 
 
 class Tiny(nn.Module):
-    def __init__(self):
+    def __init__(self, config):
         super().__init__()
-        self.config = ModelConfig()
+        self.config = config
         self.head = nn.Linear(2, 1)
 
     def forward(self, batch):
@@ -31,7 +32,11 @@ class Tiny(nn.Module):
 class SyntheticData:
     endpoint = "km"
     manifest_sha256 = "synthetic"
-    spec = {"dataset_id": "synthetic", "features_contract": {"encoder": "esm2_t33_650M_UR50D"}}
+    spec = {
+        "dataset_id": "synthetic",
+        "features_contract": {"encoder": "esm2_t33_650M_UR50D"},
+        "graph_contract": KERMT_CONTRACT,
+    }
 
     def __init__(self, *args):
         pass
@@ -73,16 +78,21 @@ class SyntheticData:
 def harness(monkeypatch, tmp_path):
     asset = tmp_path / "synthetic-asset.txt"
     asset.write_text("synthetic")
-    monkeypatch.setattr(train, "CHEMELEON_SHA256", sha256(asset))
+    monkeypatch.setitem(KERMT_CONTRACT, "weights", sha256(asset))
     monkeypatch.setattr(train, "Dataset", SyntheticData)
 
-    def build(*args, **kwargs):
-        return Tiny(), {"synthetic": True}
-
-    monkeypatch.setattr(train, "build_model", build)
-    monkeypatch.setattr(checkpoints, "build_model", build)
+    monkeypatch.setattr(train, "KermtEndpoint", Tiny)
+    monkeypatch.setattr(checkpoints, "KermtEndpoint", Tiny)
     cfg = Config(
-        training=TrainConfig(epochs=3, warmup_epochs=0, patience=2, batch_size=4, microbatch=3)
+        model=ModelConfig(name="kermt_cached", freeze_chem=False),
+        training=TrainConfig(
+            epochs=3,
+            warmup_epochs=0,
+            patience=2,
+            preload_features=False,
+            batch_size=4,
+            microbatch=3,
+        ),
     )
     return asset, cfg
 

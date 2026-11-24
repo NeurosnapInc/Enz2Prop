@@ -3,7 +3,7 @@ import torch
 
 from enz2prop.config import ENDPOINTS, ModelConfig, TrainConfig
 from enz2prop.joint_training import equal_endpoint_loss
-from enz2prop.models.d01 import D01
+from enz2prop.models.kermt import KermtEndpoint
 from enz2prop.models.shared_first import SharedFirst
 
 
@@ -15,7 +15,7 @@ def test_shared_first_matches_a_single_endpoint_with_its_weights(protein_encoder
     c = ModelConfig(
         name="kermt_cached", protein_encoder=protein_encoder, interaction_width=16, dropout=0
     )
-    original = D01(None, c).eval()
+    original = KermtEndpoint(c).eval()
     joint = SharedFirst(c).eval()
     for name in ("p_stem", "a_stem", "local"):
         getattr(joint, name).load_state_dict(getattr(original, name).state_dict())

@@ -5,7 +5,7 @@ import torch
 from pathlib import Path
 
 from .data import to_device
-from .contracts import ATOM_CONTRACTS, GRAPH_CONTRACT, KERMT_CONTRACT
+from .contracts import ATOM_CONTRACTS, KERMT_CONTRACT
 from .metrics import evaluate_metrics
 from .provenance import write_json
 
@@ -31,7 +31,7 @@ def predict_member(
     if model.config.name == "enz2prop":
         expected_graph = ATOM_CONTRACTS[model.config.molecule_encoder]
     else:
-        expected_graph = KERMT_CONTRACT if model.config.name == "kermt_cached" else GRAPH_CONTRACT
+        expected_graph = KERMT_CONTRACT
     if graph and graph != expected_graph:
         raise ValueError("Model and dataset molecular encoders differ")
     model.eval()

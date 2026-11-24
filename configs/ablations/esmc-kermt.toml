@@ -1,7 +1,6 @@
-extends = "../reference/d01.toml"
-
 [model]
 name = "kermt_cached"
+freeze_chem = false
 protein_encoder = "esmc_600m"
 
 [training]
