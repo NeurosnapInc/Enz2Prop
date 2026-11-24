@@ -1,0 +1,13 @@
+{
+  "format": "shared-first-esm2-chem-v1",
+  "filename": "Enz2Prop-SharedFirst-ESM2-CheMeleon-x3.pt",
+  "sha256": "28c09ee0d7f23f91084c59dc2d24c12cae8584c1600e46226dcb8d27534078d1",
+  "seeds": [
+    0,
+    10,
+    20
+  ],
+  "dataset_id": "692fb96ed841a0052d112de506db1fdcfb3c64996c3f16cbdf6e74f97e4edd82",
+  "training_plan_sha256": "3c27f244cf73f1abe53dd3efef7362d63444e9465c2debe2e6bc9fa536df8f8e",
+  "frozen_selection_sha256": "d0c81c435bb617464912a4e89bc2199e9d3301fc21da9608512b0902d5fcc86a"
+}

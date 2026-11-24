@@ -36,7 +36,9 @@ def freeze(spec_path, output):
             raise ValueError("Unexpected or duplicate ensemble member")
         seen.add(key)
         path = bound_path(item["checkpoint"], spec_path.parent)
-        cp = validate_bundle(torch.load(path, map_location="cpu", weights_only=True))
+        cp = validate_bundle(
+            torch.load(path, map_location="cpu", weights_only=True), endpoint=item["endpoint"]
+        )
         if cp["endpoint"] != item["endpoint"]:
             raise ValueError("Checkpoint endpoint mismatch")
         provenance = cp["provenance"]

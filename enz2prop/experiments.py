@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .config import load_config, differences
+from .config import ENDPOINTS, load_config, differences
 from .provenance import read_json, write_json, sha256, source_record
 
 
@@ -25,7 +25,18 @@ def resolve_plan(path):
         if type(seed) is not int or not 0 <= seed < 2**32:
             raise ValueError("Invalid seed")
         dataset = (path.parent / run["dataset"]).resolve()
-        asset = (path.parent / run["chemeleon"]).resolve()
+        if config.model.name == "enz2prop":
+            if "molecule_checkpoint" in run or "chemeleon" in run:
+                raise ValueError("Joint training uses the cached atom features in each dataset")
+            inputs = {"dataset_manifests": {ep: sha256(dataset / f"{ep}.json") for ep in ENDPOINTS}}
+        else:
+            asset_key = "molecule_checkpoint" if "molecule_checkpoint" in run else "chemeleon"
+            asset = (path.parent / run[asset_key]).resolve()
+            inputs = {
+                "dataset_sha256": sha256(dataset),
+                asset_key: str(asset),
+                f"{asset_key}_sha256": sha256(asset),
+            }
         resolved.append(
             {
                 "id": run["id"],
@@ -33,9 +44,7 @@ def resolve_plan(path):
                 "reference_differences": differences(reference, config),
                 "seed": seed,
                 "dataset": str(dataset),
-                "dataset_sha256": sha256(dataset),
-                "chemeleon": str(asset),
-                "chemeleon_sha256": sha256(asset),
+                **inputs,
                 "output": str(output),
                 "device": run["device"],
             }
@@ -60,11 +69,17 @@ def execute_plan(plan, receipt):
 
     # Admission receipt is written before the first construction. No retries/resume.
     for run in plan["runs"]:
+        asset_key = "molecule_checkpoint" if "molecule_checkpoint" in run else "chemeleon"
         if Path(run["output"]).exists():
             raise FileExistsError(run["output"])
+        if run["config"]["model"]["name"] == "enz2prop":
+            current = {ep: sha256(Path(run["dataset"]) / f"{ep}.json") for ep in ENDPOINTS}
+            if current != run["dataset_manifests"]:
+                raise ValueError("Joint dataset manifest changed after plan resolution")
+            continue
         if (
             sha256(run["dataset"]) != run["dataset_sha256"]
-            or sha256(run["chemeleon"]) != run["chemeleon_sha256"]
+            or sha256(run[asset_key]) != run[f"{asset_key}_sha256"]
         ):
             raise ValueError("Plan input changed after resolution")
     write_json(receipt, plan, exclusive=True)
@@ -72,7 +87,7 @@ def execute_plan(plan, receipt):
         fit(
             from_dict(run["config"]),
             run["dataset"],
-            run["chemeleon"],
+            run.get("molecule_checkpoint") or run.get("chemeleon"),
             run["output"],
             seed=run["seed"],
             device=run["device"],

@@ -7,18 +7,19 @@ import torch
 
 from .provenance import bound_path, read_json
 
-FEATURE_CONTRACT = {
-    "encoder": "esm2_t33_650M_UR50D",
-    "layer": 33,
-    "width": 1280,
-    "max_length": 1023,
-    "dtype": "float32",
-}
-GRAPH_CONTRACT = {"featurizer": "chemprop2.2.1-default-v2", "atom_dim": 72, "bond_dim": 14}
+from .contracts import (  # noqa: F401  (historical import paths)
+    PROTEIN_CONTRACTS,
+    FEATURE_CONTRACT,
+    ESMC_CONTRACT,
+    PROSTT5_CONTRACT,
+    GRAPH_CONTRACT,
+    KERMT_CONTRACT,
+)
 
 
 class FeatureStore:
-    def __init__(self, feature_lock, graphs):
+    def __init__(self, feature_lock, graphs, width=1280):
+        self.width = width
         self.lock_path = Path(feature_lock)
         self.features = read_json(feature_lock)
         # Graph payload stays on the execution machine.
@@ -26,6 +27,9 @@ class FeatureStore:
 
     @lru_cache(maxsize=128)
     def protein(self, key):
+        return self._load_protein(key)
+
+    def _load_protein(self, key):
         path = bound_path(self.features[key], self.lock_path.parent)
         value = (
             torch.from_numpy(np.load(path, allow_pickle=False))
@@ -35,11 +39,11 @@ class FeatureStore:
         if (
             value.dtype != torch.float32
             or value.ndim != 2
-            or value.shape[1] != 1280
+            or value.shape[1] != self.width
             or not 0 < len(value) <= 1023
             or not torch.isfinite(value).all()
         ):
-            raise ValueError(f"Invalid cached ESM2 features: {key}")
+            raise ValueError(f"Invalid cached protein features: {key}")
         return value
 
     @lru_cache(maxsize=512)
@@ -77,3 +81,56 @@ class FeatureStore:
             ):
                 raise ValueError("Invalid reverse-edge mapping")
         return MolGraph(*(x.numpy() for x in (v, e, edges, rev)))
+
+
+class CachedAtomStore(FeatureStore):
+    """Both banks are immutable for one member; validate each tensor once on use."""
+
+    def __init__(self, feature_lock, graphs, width, atom_width=KERMT_CONTRACT["width"]):
+        super().__init__(feature_lock, graphs, width)
+        self.proteins = {}
+        for key, atoms in self.graphs.items():
+            if (
+                atoms.dtype != torch.float32
+                or atoms.ndim != 2
+                or not len(atoms)
+                or atoms.shape[1] != atom_width
+                or not torch.isfinite(atoms).all()
+            ):
+                raise ValueError(f"Invalid cached atom features: {key}")
+
+    def protein(self, key):
+        if key not in self.proteins:
+            self.proteins[key] = self._load_protein(key)
+        return self.proteins[key]
+
+    def preload(self, device):
+        """Keep immutable views in large contiguous slabs to limit allocator fragmentation."""
+
+        def pack(items):
+            result = {}
+            chunk = []
+            keys = []
+            nbytes = 0
+
+            def flush():
+                slab = torch.cat(chunk).to(device)
+                views = slab.split([len(t) for t in chunk])
+                result.update(zip(keys, views, strict=True))
+                chunk.clear()
+                keys.clear()
+
+            for key, tensor in items:
+                chunk.append(tensor)
+                keys.append(key)
+                nbytes += tensor.nbytes
+                if nbytes >= 128 * 1024**2:
+                    flush()
+                    nbytes = 0
+            if chunk:
+                flush()
+            return result
+
+        self.proteins = pack((key, self._load_protein(key)) for key in self.features)
+        self.graphs = pack(self.graphs.items())
+        self.device = torch.device(device)

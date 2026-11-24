@@ -14,10 +14,10 @@ from enz2prop.data import collate
 HP = dict(d_v=72, d_e=14, d_h=2048, depth=6, bias=False, dropout=0.0, undirected=False)
 
 
-def batch(lengths=(3, 5)):
+def batch(lengths=(3, 5), width=1280):
     feat = SimpleMoleculeMolGraphFeaturizer()
     graphs = [feat(Chem.MolFromSmiles(s)) for s in ["CCO", "C"]]
-    return collate([torch.randn(n, 1280) for n in lengths], graphs, [1.0, 2.0])
+    return collate([torch.randn(n, width) for n in lengths], graphs, [1.0, 2.0])
 
 
 def test_reference_parameter_contract_and_gradients():
@@ -65,3 +65,40 @@ def test_ablation_modules_and_gradients(config):
     )
     if config.freeze_chem:
         assert all(p.grad is None for p in model.chem.parameters())
+
+
+def test_esmc_residue_width_in_both_protein_paths():
+    model = D01(BondMessagePassing(**HP), ModelConfig(protein_encoder="esmc_600m"))
+    assert len(model.exchange) == 2
+    assert model.p_skip[1].in_features == model.p_stem[1].in_features == 1152
+    values = model(batch(width=1152))
+    assert values.shape == (2,) and torch.isfinite(values).all()
+
+
+@pytest.mark.parametrize("width", [64, 256])
+def test_kermt_preserves_exchange_and_ignores_atom_padding(width):
+    from enz2prop.models.d01 import build_model
+    from enz2prop.models.blocks import Exchange
+
+    model, hp = build_model(
+        ModelConfig(name="kermt_cached", protein_encoder="esmc_600m", interaction_width=width)
+    )
+    assert model.head[0].in_features == 6 * width
+    assert all(
+        block.p_att.head_width == block.a_att.head_width == width // 4 for block in model.exchange
+    )
+    assert model.chem is None and hp["width"] == 800
+    assert len(model.exchange) == 2 and all(type(block) is Exchange for block in model.exchange)
+    model.eval()
+    b = {
+        "protein": torch.randn(2, 5, 1152),
+        "protein_valid": torch.ones(2, 5, dtype=torch.bool),
+        "atoms": torch.randn(2, 4, 800),
+        "atom_valid": torch.tensor([[1, 1, 1, 1], [1, 1, 0, 0]]).bool(),
+    }
+    original = model(b)
+    b["atoms"] = b["atoms"].clone()
+    b["atoms"][1, 2:] = 100
+    torch.testing.assert_close(model(b), original)
+    original.sum().backward()
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())

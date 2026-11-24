@@ -1,0 +1,5 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+protein_encoder = "esmc_600m"
+molecule_encoder = "molebert"

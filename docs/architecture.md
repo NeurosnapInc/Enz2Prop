@@ -1,46 +1,23 @@
-# D01 architecture
+# Enz2Prop architecture
 
-One independent scalar regressor per endpoint and seed.
+![Shared-first Enz2Prop diagram](figures/architecture.svg)
 
-| Stage | Reference |
+ESM2-650M supplies 1,280 features per residue from layer 33. Frozen CheMeleon supplies 2,048 features per atom. Separate projections produce 256-channel tokens. Two masked local convolutions process the residues with kernel size 5 and dilations 1 and 2. A bidirectional four-head attention block exchanges information between the two streams. Each direction learns its own residual scale, initialized at 0.1.
+
+All three endpoints share that first exchange. Each endpoint then applies a private exchange, pools the valid residues and atoms by mean and maximum, and appends projected means of the original encoder features. The resulting 1,536 features enter a 256 → 128 → 1 regressor. Catalytic efficiency is trained directly on measured kcat/Km labels.
+
+## Training and selection
+
+Training joins the three endpoint views by enzyme–substrate pair. Each endpoint uses its own training mean and population standard deviation. Only measured targets contribute to the Smooth L1 loss (β = 0.5), with equal weight per endpoint over an epoch. AdamW uses a peak learning rate of 0.0003, weight decay of 0.0001 on matrices, and gradient clipping at 1. The batch size is 32. A three-epoch warmup precedes cosine decay.
+
+Each seed selects the earliest epoch with the lowest arithmetic mean of the three validation MAEs in log₁₀ space. Training allows 80 epochs and stops after 12 without improvement. Reloading the selected state reproduces the saved validation predictions. The reference ensemble averages seeds 0, 10 and 20 after reversing the endpoint scalers.
+
+## Architecture ablations
+
+| Config | Change from Enz2Prop |
 |---|---|
-| Protein input | Frozen ESM2 layer33 cached residues, width1280, prefix at most1023 |
-| Molecular input | Official CheMeleon pretrained Chemprop2.2.1 BondMessagePassing, width2048, depth6, native72/14 graph features |
-| Projection | Separate LayerNorm + Linear to256 for residues and atoms |
-| Residue processing | Two masked depthwise kernel5 local blocks, dilations1 and2, residual FF256/512/256 |
-| Interaction | Two simultaneous bidirectional atom/residue cross-attention blocks, four64-wide heads per direction |
-| Attention residual | Separate learned sigmoid gates initialized to0.1; each stream then has a residual FF256/512/256 |
-| Pooling | Masked mean and max for each updated stream:512+512 |
-| Global skips | Raw residue mean and raw atom mean, each LayerNorm/Linear256/GELU |
-| Head | Concatenated1536 ->256/LN/GELU/dropout ->128/LN/GELU/dropout ->1 |
-| Output | Standardized scalar; inverse TRAIN scaler yields log10 target |
+| Uniform attention | Zero queries and keys in both directions of every exchange. Valid keys receive equal weight before dropout. |
+| Tied exchange | The three endpoint branches share the second exchange. Their skip projections and scalar heads remain private. |
+| No global skips | Replace both projected raw means with zero vectors. The scalar head retains its 1,536 input channels. |
 
-Dropout is 0.1 in new local, attention, feed-forward and head modules. The trunk
-retains the pretrained asset's hyperparameters. Total:13,498,117 parameters,
-114 parameter tensors, excluding frozen ESM2. Parameter names match the archived
-D01 state dictionary. `build_model` strictly loads the native trunk; bundle loading
-strictly loads all model tensors.
-
-Training uses observed TRAIN labels cast toFP32, population mean/std, SmoothL1
-beta0.5, AdamW (new3e-4/pretrained1e-5), decay1e-4 only for tensors with ndim>=2,
-gradient clipping1, batch32/micro4, three-epoch warmup from0.1x to1x and cosine
-decay to0.1x at epoch80. Selection is earliest strictly lower validation MAE;
-patience12 starts at epoch1. Exactly one selected validation replay checks the
-saved selection. No binning, SAM, calibration or shared endpoint head.
-
-## Implemented ablation semantics
-
-- `global_skips=false` removes both skip modules and changes the head input to1024.
-  It does not retain disconnected parameters or zero-valued skip placeholders.
-- `interaction_layers=0` removes the exchange stack while retaining pooling/skips.
-- `local_layers=0` removes the local stack. One layer uses dilation1.
-- `freeze_chem=true` freezes trunk parameters, excludes them from AdamW and keeps
-  the trunk in evaluation mode while the rest of the model trains.
-- `dropout` changes only newly introduced modules, not public-trunk hyperparameters.
-
-Shape-changing ablations require fresh independent fits and strict bundle loading.
-They do not reuse reference task weights. New model families should implement the
-same batch-to-standardized-scalar interface and be added explicitly to configuration
-validation/model construction. Do not hide a different architecture behind `d01`.
-
-Learned attention is not a claim of physical residue/atom contact.
+The encoder experiments hold the interaction network and training recipe fixed while changing the frozen input features. [Configs](../configs/ablations/joint) · [Results](results/README.md)

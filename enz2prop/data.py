@@ -7,8 +7,14 @@ import math
 import numpy as np
 import torch
 
+from .contracts import ATOM_CONTRACTS
 from .config import ENDPOINTS
-from .features import FeatureStore, FEATURE_CONTRACT, GRAPH_CONTRACT
+from .features import (
+    FeatureStore,
+    CachedAtomStore,
+    PROTEIN_CONTRACTS,
+    GRAPH_CONTRACT,
+)
 from .provenance import read_json, bound_path, sha256
 
 
@@ -58,11 +64,10 @@ class Dataset:
             raise ValueError("Invalid dataset version/endpoint")
         if self.spec["target_space"] != "log10" or not self.spec["dataset_id"]:
             raise ValueError("Dataset identity and log10 targets required")
-        if (
-            self.spec["features_contract"] != FEATURE_CONTRACT
-            or self.spec["graph_contract"] != GRAPH_CONTRACT
-        ):
-            raise ValueError("Feature contract does not match D01")
+        if self.spec["features_contract"] not in PROTEIN_CONTRACTS.values() or self.spec[
+            "graph_contract"
+        ] not in (GRAPH_CONTRACT, *ATOM_CONTRACTS.values()):
+            raise ValueError("Unknown protein or molecule feature contract")
         self.manifest_sha256 = sha256(self.path)
         self._store = None
 
@@ -90,18 +95,56 @@ class Dataset:
     @property
     def store(self):
         if self._store is None:
-            self._store = FeatureStore(
+            store_type = (
+                FeatureStore if self.spec["graph_contract"] == GRAPH_CONTRACT else CachedAtomStore
+            )
+            self._store = store_type(
                 bound_path(self.spec["features"], self.path.parent),
                 bound_path(self.spec["graphs"], self.path.parent),
+                width=self.spec["features_contract"]["width"],
+                **(
+                    {"atom_width": self.spec["graph_contract"]["width"]}
+                    if store_type is CachedAtomStore
+                    else {}
+                ),
             )
         return self._store
 
-    def batch(self, rows):
-        return collate(
-            [self.store.protein(r["sequence_sha256"]) for r in rows],
-            [self.store.graph(r["graph_key"]) for r in rows],
-            [r["target"] if r.get("observed", False) else 0.0 for r in rows],
+    def resident_features(self, device, shared=None):
+        if self.spec["graph_contract"] == GRAPH_CONTRACT:
+            raise ValueError("Resident token banks require cached protein and atom features")
+        identity = (
+            self.spec["features"]["sha256"],
+            self.spec["graphs"]["sha256"],
+            self.spec["features_contract"],
+            self.spec["graph_contract"],
         )
+        if shared is None:
+            shared = self.store
+            shared.preload(device)
+            shared.identity = identity
+        elif shared.identity != identity or shared.device != torch.device(device):
+            raise ValueError("Resident feature banks do not match this dataset or device")
+        self._store = shared
+        return shared
+
+    def batch(self, rows):
+        proteins = [self.store.protein(r["sequence_sha256"]) for r in rows]
+        targets = [r["target"] if r.get("observed", False) else 0.0 for r in rows]
+        if self.spec["graph_contract"] != GRAPH_CONTRACT:
+            atoms = [self.store.graphs[r["graph_key"]] for r in rows]
+            return {
+                "protein": torch.nn.utils.rnn.pad_sequence(proteins, batch_first=True),
+                "atoms": torch.nn.utils.rnn.pad_sequence(atoms, batch_first=True),
+                "protein_valid": length_mask([len(p) for p in proteins]),
+                "atom_valid": length_mask([len(a) for a in atoms]),
+                "target": torch.tensor(targets, dtype=torch.float32),
+            }
+        return collate(proteins, [self.store.graph(r["graph_key"]) for r in rows], targets)
+
+
+def length_mask(lengths):
+    return torch.arange(max(lengths))[None, :] < torch.tensor(lengths)[:, None]
 
 
 def collate(proteins, graphs, targets):
@@ -128,7 +171,8 @@ def collate(proteins, graphs, targets):
 
 def to_device(batch, device):
     out = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
-    out["graph"].to(device)
+    if "graph" in out:
+        out["graph"].to(device)
     return out
 
 

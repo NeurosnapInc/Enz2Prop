@@ -1,0 +1,4 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+protein_encoder = "esm23b"

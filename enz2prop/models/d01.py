@@ -4,7 +4,22 @@ import torch
 from torch import nn
 
 from ..config import ModelConfig
+from ..features import PROTEIN_CONTRACTS, KERMT_CONTRACT
 from .blocks import Local, Exchange, mask, mean, pool
+
+
+def scalar_head(width, global_skips, dropout):
+    return nn.Sequential(
+        nn.Linear((6 if global_skips else 4) * width, width),
+        nn.LayerNorm(width),
+        nn.GELU(),
+        nn.Dropout(dropout),
+        nn.Linear(width, width // 2),
+        nn.LayerNorm(width // 2),
+        nn.GELU(),
+        nn.Dropout(dropout),
+        nn.Linear(width // 2, 1),
+    )
 
 
 class D01(nn.Module):
@@ -12,25 +27,26 @@ class D01(nn.Module):
         super().__init__()
         self.config = config or ModelConfig()
         c = self.config
+        width = c.interaction_width
+        protein_width = PROTEIN_CONTRACTS[c.protein_encoder]["width"]
+        atom_width = KERMT_CONTRACT["width"] if c.name == "kermt_cached" else 2048
         self.chem = chem
-        self.p_stem = nn.Sequential(nn.LayerNorm(1280), nn.Linear(1280, 256))
-        self.a_stem = nn.Sequential(nn.LayerNorm(2048), nn.Linear(2048, 256))
-        self.local = nn.ModuleList([Local(d, c.dropout) for d in (1, 2)[: c.local_layers]])
-        self.exchange = nn.ModuleList([Exchange(c.dropout) for _ in range(c.interaction_layers)])
-        if c.global_skips:
-            self.p_skip = nn.Sequential(nn.LayerNorm(1280), nn.Linear(1280, 256), nn.GELU())
-            self.a_skip = nn.Sequential(nn.LayerNorm(2048), nn.Linear(2048, 256), nn.GELU())
-        self.head = nn.Sequential(
-            nn.Linear(1536 if c.global_skips else 1024, 256),
-            nn.LayerNorm(256),
-            nn.GELU(),
-            nn.Dropout(c.dropout),
-            nn.Linear(256, 128),
-            nn.LayerNorm(128),
-            nn.GELU(),
-            nn.Dropout(c.dropout),
-            nn.Linear(128, 1),
+        self.p_stem = nn.Sequential(nn.LayerNorm(protein_width), nn.Linear(protein_width, width))
+        self.a_stem = nn.Sequential(nn.LayerNorm(atom_width), nn.Linear(atom_width, width))
+        self.local = nn.ModuleList(
+            [Local(d, c.dropout, width=width) for d in (1, 2)[: c.local_layers]]
         )
+        self.exchange = nn.ModuleList(
+            [Exchange(c.dropout, width=width) for _ in range(c.interaction_layers)]
+        )
+        if c.global_skips:
+            self.p_skip = nn.Sequential(
+                nn.LayerNorm(protein_width), nn.Linear(protein_width, width), nn.GELU()
+            )
+            self.a_skip = nn.Sequential(
+                nn.LayerNorm(atom_width), nn.Linear(atom_width, width), nn.GELU()
+            )
+        self.head = scalar_head(width, c.global_skips, c.dropout)
         if c.freeze_chem:
             self.chem.requires_grad_(False)
 
@@ -43,8 +59,11 @@ class D01(nn.Module):
     def forward(self, batch):
         rawp = batch["protein"]
         pv = batch["protein_valid"]
-        rawa = self.chem(batch["graph"])
-        rawa = nn.utils.rnn.pad_sequence(rawa.split(batch["atom_counts"]), batch_first=True)
+        if self.chem is None:
+            rawa = batch["atoms"]
+        else:
+            rawa = self.chem(batch["graph"])
+            rawa = nn.utils.rnn.pad_sequence(rawa.split(batch["atom_counts"]), batch_first=True)
         av = batch["atom_valid"]
         p = mask(self.p_stem(rawp), pv)
         a = mask(self.a_stem(rawa), av)
@@ -63,6 +82,10 @@ def build_model(config, *, checkpoint=None, chem_hparams=None):
 
     A bundle supplies every tensor immediately after construction. No network access.
     """
+    if config.name == "kermt_cached":
+        if chem_hparams is not None and chem_hparams != KERMT_CONTRACT:
+            raise ValueError("Checkpoint KERMT feature contract mismatch")
+        return D01(None, config), dict(KERMT_CONTRACT)
     from chemprop.nn import BondMessagePassing
 
     if (checkpoint is None) == (chem_hparams is None):

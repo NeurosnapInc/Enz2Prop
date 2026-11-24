@@ -1,0 +1,5 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+protein_encoder = "prostt5_aa2fold"
+molecule_encoder = "molebert"

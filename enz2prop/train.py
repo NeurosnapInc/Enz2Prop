@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import random
 import traceback
+import time
 import numpy as np
 import torch
 from torch.nn import functional as F
@@ -12,6 +13,7 @@ from .checkpoints import CHEMELEON_SHA256, save_bundle
 from .config import Config, differences
 from .data import Dataset, train_scaler, to_device
 from .evaluate import predict_member, score, prediction_document
+from .features import KERMT_CONTRACT
 from .metrics import METRICS
 from .models.d01 import build_model
 from .provenance import sha256, source_record, runtime_record, write_json
@@ -42,7 +44,7 @@ def rate_factor(step, batches, config):
     return 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * (step - warm) / max(1, total - warm - 1)))
 
 
-def make_optimizer(model, config):
+def make_optimizer(model, config, *, fused=False):
     groups = []
     for pretrained in (False, True):
         for decay in (False, True):
@@ -66,7 +68,7 @@ def make_optimizer(model, config):
                 )
     if not groups:
         raise ValueError("No trainable parameters")
-    return torch.optim.AdamW(groups, betas=(0.9, 0.999), eps=1e-8, foreach=False)
+    return torch.optim.AdamW(groups, betas=(0.9, 0.999), eps=1e-8, fused=fused, foreach=False)
 
 
 def loss_sum(prediction, target, config):
@@ -77,19 +79,40 @@ def loss_sum(prediction, target, config):
     return F.l1_loss(prediction, target, reduction="sum")
 
 
-def fit(config, dataset, asset, output, *, seed, device="cuda"):
+def fit(config, dataset, asset, output, *, seed, device="cuda", resident_store=None):
     """Fit one independent endpoint/seed into a new directory. Existing runs refuse."""
     c = config.training
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ValueError("Seed must be an integer in [0, 2**32)")
+    if config.model.name == "enz2prop":
+        from .joint_data import JointDataset
+        from .joint_training import fit_joint
+
+        if asset is not None:
+            raise ValueError("Enz2Prop training takes frozen cached atom features in the dataset")
+        if (c.selection_metric, c.selection_mode) != ("mae", "min"):
+            raise ValueError("Joint checkpoint selection minimizes macro validation MAE")
+        data = JointDataset(dataset, model=config.model)
+        if c.preload_features:
+            data.preload(device)
+        fit_joint(config, data, seed, Path(output), None, device=device, architecture="enz2prop")
+        return Path(output) / "best.pt"
+    if asset is None:
+        raise ValueError("Independent endpoint training requires --molecule-checkpoint")
     names = list(dict.fromkeys([*c.metrics, c.selection_metric]))
     if any(n not in METRICS for n in names):
         raise ValueError("Unregistered metric")
     if METRICS[c.selection_metric].direction != c.selection_mode:
         raise ValueError("Selection mode disagrees with metric direction")
-    if sha256(asset) != CHEMELEON_SHA256:
-        raise ValueError("Public CheMeleon checkpoint hash mismatch")
+    cached_atoms = config.model.name == "kermt_cached"
+    asset_sha = KERMT_CONTRACT["weights"] if cached_atoms else CHEMELEON_SHA256
+    if sha256(asset) != asset_sha:
+        raise ValueError("Public encoder checkpoint hash mismatch")
     data = Dataset(dataset)
+    if cached_atoms != (data.spec.get("graph_contract") == KERMT_CONTRACT):
+        raise ValueError("Training config and molecular features differ")
+    if data.spec["features_contract"]["encoder"] != config.model.protein_encoder:
+        raise ValueError("Training config and dataset protein encoders differ")
     train, val = data.rows("train"), data.rows("val")
     train_ids = {r["pair_id"] for r in train}
     if train_ids & {r["pair_id"] for r in val}:
@@ -115,7 +138,7 @@ def fit(config, dataset, asset, output, *, seed, device="cuda"):
         "dataset_manifest_sha256": data.manifest_sha256,
         "train": data.contract("train", train),
         "val": data.contract("val", val),
-        "public_checkpoint_sha256": CHEMELEON_SHA256,
+        "public_checkpoint_sha256": asset_sha,
         "seed": seed,
     }
     output = Path(output)
@@ -143,6 +166,8 @@ def fit(config, dataset, asset, output, *, seed, device="cuda"):
     }
     try:
         torch.set_num_threads(3)
+        if c.preload_features:
+            data.resident_features(device, resident_store)
         set_seed(seed)
         counts["factories"] += 1
         model, hp = build_model(config.model, checkpoint=asset)
@@ -165,6 +190,7 @@ def fit(config, dataset, asset, output, *, seed, device="cuda"):
         step, patience, history = 0, 0, []
         selection = None
         for epoch, order in enumerate(epoch_plans(seed, len(train), c.epochs), 1):
+            epoch_started = time.time()
             model.train()
             objective = 0.0
             for start in range(0, len(order), c.batch_size):
@@ -192,6 +218,20 @@ def fit(config, dataset, asset, output, *, seed, device="cuda"):
                 opt.step()
                 counts["optimizer_steps"] += 1
                 step += 1
+                if start == 0 or step % 10 == 0 or start + len(ix) == len(order):
+                    write_json(
+                        output / "progress.json",
+                        {
+                            "epoch": epoch,
+                            "phase": "train" if start + len(ix) < len(order) else "validation",
+                            "batch": start // c.batch_size + 1,
+                            "batches": batches,
+                            "step": step,
+                            "epoch_started": epoch_started,
+                        },
+                    )
+                if step == 1:
+                    write_json(output / "first-step.json", dict(counts), exclusive=True)
             pred = predict_member(
                 model,
                 data,

@@ -5,15 +5,35 @@ import torch
 from pathlib import Path
 
 from .data import to_device
+from .contracts import ATOM_CONTRACTS, GRAPH_CONTRACT, KERMT_CONTRACT
 from .metrics import evaluate_metrics
 from .provenance import write_json
 
 
 def predict_member(
-    model, data, rows, scaler, *, device, microbatch=4, counts=None, count_key="forwards"
+    model,
+    data,
+    rows,
+    scaler,
+    *,
+    device,
+    microbatch=4,
+    counts=None,
+    count_key="forwards",
+    endpoint=None,
 ):
     if type(microbatch) is not int or microbatch < 1:
         raise ValueError("microbatch must be positive")
+    contract = getattr(data, "spec", {}).get("features_contract")
+    if contract and model.config.protein_encoder != contract["encoder"]:
+        raise ValueError("Model and dataset protein encoders differ")
+    graph = getattr(data, "spec", {}).get("graph_contract")
+    if model.config.name == "enz2prop":
+        expected_graph = ATOM_CONTRACTS[model.config.molecule_encoder]
+    else:
+        expected_graph = KERMT_CONTRACT if model.config.name == "kermt_cached" else GRAPH_CONTRACT
+    if graph and graph != expected_graph:
+        raise ValueError("Model and dataset molecular encoders differ")
     model.eval()
     predictions = []
     with torch.no_grad():
@@ -21,6 +41,8 @@ def predict_member(
             if counts is not None:
                 counts[count_key] += 1
             z = model(to_device(data.batch(rows[start : start + microbatch]), device))
+            if model.config.name == "enz2prop":
+                z = z[endpoint or data.endpoint]
             pred = z * scaler["std"] + scaler["mean"]
             if not torch.isfinite(pred).all() or pred.shape != (
                 len(rows[start : start + microbatch]),
@@ -92,7 +114,9 @@ def evaluate_bundle(
             for m in manifest["members"]
         ):
             raise ValueError("Terminal checkpoint is not a selected member of this dataset")
-    model, value = load_bundle(checkpoint, expected_sha256=checkpoint_sha256, device=device)
+    model, value = load_bundle(
+        checkpoint, expected_sha256=checkpoint_sha256, device=device, endpoint=data.endpoint
+    )
     if value["endpoint"] != data.endpoint:
         raise ValueError("Checkpoint and dataset endpoints differ")
     rows = data.rows(split)

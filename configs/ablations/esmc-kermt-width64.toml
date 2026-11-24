@@ -1,0 +1,4 @@
+extends = "esmc-kermt.toml"
+
+[model]
+interaction_width = 64

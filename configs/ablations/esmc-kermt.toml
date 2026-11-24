@@ -1,0 +1,9 @@
+extends = "../reference/d01.toml"
+
+[model]
+name = "kermt_cached"
+protein_encoder = "esmc_600m"
+
+[training]
+microbatch = 32
+preload_features = true

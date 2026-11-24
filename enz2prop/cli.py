@@ -9,8 +9,9 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("config", help="Resolve configuration without model calls")
     p.add_argument("path")
-    p = commands.add_parser("train", help="Train one endpoint/seed into a new directory")
-    for option in ("config", "dataset", "chemeleon", "output"):
+    p = commands.add_parser("train", help="Train one seed into a new directory")
+    p.add_argument("--molecule-checkpoint", "--chemeleon", dest="molecule_checkpoint")
+    for option in ("config", "dataset", "output"):
         p.add_argument("--" + option, required=True)
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--device", default="cuda")
@@ -56,7 +57,7 @@ def main(argv=None):
             fit(
                 load_config(args.config),
                 args.dataset,
-                args.chemeleon,
+                args.molecule_checkpoint,
                 args.output,
                 seed=args.seed,
                 device=args.device,

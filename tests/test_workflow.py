@@ -6,7 +6,7 @@ from torch import nn
 
 from enz2prop import Predictor
 from enz2prop import train, checkpoints
-from enz2prop.config import Config, TrainConfig
+from enz2prop.config import Config, ModelConfig, TrainConfig
 from enz2prop.data import row_signature
 from enz2prop.ensemble import freeze
 from enz2prop.evaluate import evaluate_bundle
@@ -21,6 +21,7 @@ class EmptyGraph:
 class Tiny(nn.Module):
     def __init__(self):
         super().__init__()
+        self.config = ModelConfig()
         self.head = nn.Linear(2, 1)
 
     def forward(self, batch):
@@ -30,7 +31,7 @@ class Tiny(nn.Module):
 class SyntheticData:
     endpoint = "km"
     manifest_sha256 = "synthetic"
-    spec = {"dataset_id": "synthetic"}
+    spec = {"dataset_id": "synthetic", "features_contract": {"encoder": "esm2_t33_650M_UR50D"}}
 
     def __init__(self, *args):
         pass

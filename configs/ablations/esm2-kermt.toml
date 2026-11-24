@@ -1,0 +1,4 @@
+extends = "esmc-kermt.toml"
+
+[model]
+protein_encoder = "esm2_t33_650M_UR50D"

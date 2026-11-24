@@ -1,0 +1,4 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+molecule_encoder = "molebert"

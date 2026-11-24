@@ -12,7 +12,21 @@ SCHEMA = 1
 CHEMELEON_SHA256 = "c376624d3407204e780a0ed13a9ac097cc9bb1c13ef89cdbc633c1715c183651"
 
 
-def validate_bundle(bundle):
+def validate_bundle(bundle, *, endpoint=None):
+    if bundle.get("architecture") == "enz2prop":
+        if (
+            bundle["endpoints"] != list(ENDPOINTS)
+            or endpoint not in ENDPOINTS
+            or from_dict(bundle["config"]).model.name != "enz2prop"
+        ):
+            raise ValueError("Expected a joint model with all three measured endpoints")
+        contracts = bundle["dataset_contracts"][endpoint]
+        bundle = dict(
+            bundle,
+            endpoint=endpoint,
+            scaler=bundle["scalers"][endpoint],
+            provenance={"seed": bundle["seed"], **contracts},
+        )
     if bundle.get("schema_version") != SCHEMA or bundle.get("endpoint") not in ENDPOINTS:
         raise ValueError("Unsupported checkpoint schema or endpoint")
     from_dict(bundle["config"])
@@ -47,12 +61,19 @@ def save_bundle(path, model, *, config, endpoint, scaler, chem_hparams, provenan
     tmp.replace(path)
 
 
-def load_bundle(path, *, expected_sha256, device="cpu"):
+def load_bundle(path, *, expected_sha256, device="cpu", endpoint=None):
     if sha256(path) != expected_sha256:
         raise ValueError("Checkpoint hash mismatch")
-    value = validate_bundle(torch.load(path, map_location="cpu", weights_only=True))
+    value = validate_bundle(
+        torch.load(path, map_location="cpu", weights_only=True), endpoint=endpoint
+    )
     config = from_dict(value["config"])
-    model, _ = build_model(config.model, chem_hparams=value["chem_hparams"])
+    if value.get("architecture") == "enz2prop":
+        from .models.shared_first import Enz2Prop
+
+        model = Enz2Prop(config.model)
+    else:
+        model, _ = build_model(config.model, chem_hparams=value["chem_hparams"])
     model.load_state_dict(value["state_dict"], strict=True)
     model.to(device).eval().requires_grad_(False)
     return model, value

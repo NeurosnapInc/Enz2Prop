@@ -15,6 +15,13 @@ class Predictor:
         self.device = device
 
     @classmethod
+    def from_checkpoint(cls, path, *, device="cpu"):
+        """Load the offline Enz2Prop raw-sequence/SMILES ensemble."""
+        from .raw_inference import RawPredictor
+
+        return RawPredictor(path, device)
+
+    @classmethod
     def from_manifest(cls, path, *, device="cpu"):
         return cls(path, device=device)
 
@@ -39,7 +46,9 @@ class Predictor:
                     continue
                 cp = member["checkpoint"]
                 path = bound_path(cp, self.path.parent)
-                model, value = load_bundle(path, expected_sha256=cp["sha256"], device=self.device)
+                model, value = load_bundle(
+                    path, expected_sha256=cp["sha256"], device=self.device, endpoint=ep
+                )
                 if value["endpoint"] != ep:
                     raise ValueError("Bundle endpoint disagrees with manifest")
                 vectors.append(
@@ -50,6 +59,7 @@ class Predictor:
                         value["scaler"],
                         device=self.device,
                         microbatch=microbatch,
+                        endpoint=ep,
                     )
                 )
                 del model

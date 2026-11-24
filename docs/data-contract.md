@@ -1,5 +1,11 @@
 # Dataset and feature contract
 
+For joint Enz2Prop training, put `km.json`, `kcat.json` and `kcat_over_km.json` in the dataset directory. All three views share one dataset ID and the same hash-bound residue and atom banks. Each has train and val splits. Training rows contain observed labels for that endpoint. Validation rows share the same pair order with endpoint-specific observation masks.
+
+The reference graph contract is `ATOM_CONTRACTS["chemeleon"]` in [contracts.py](../enz2prop/contracts.py). Its graph payload maps molecule keys to FP32 tensors shaped [atoms, 2048]. KERMT uses 800 features per atom and Mole-BERT uses 300. Use the exact registered contract for each encoder. Protein locks bind the individual residue tensors by hash.
+
+## Archived independent-endpoint format
+
 Each endpoint has a JSON manifest. Paths resolve relative to the manifest; absolute
 remote paths also work. All scientific payloads remain on the execution host.
 Use distinct files for terminal splits so training need not parse their labels.

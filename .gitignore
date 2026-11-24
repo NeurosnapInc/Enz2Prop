@@ -21,3 +21,5 @@ artifacts/
 datasets/
 runs/
 cache/
+!docs/results/matched-mae.csv
+!docs/results/random-test.csv

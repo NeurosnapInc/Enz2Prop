@@ -1,59 +1,44 @@
 # Enz2Prop
 
-Training, inference and ablations for enzyme kinetics prediction. D01 uses frozen
-ESM2 residue features, fine-tuned CheMeleon and bidirectional residue/atom attention.
-Km, kcat and directly measured kcat/Km use independent models. Predictions are in
-log10 space.
+Enz2Prop predicts three measured enzyme kinetic quantities from a protein sequence and a substrate SMILES string: **Km**, **kcat**, and **kcat/Km**. Frozen ESM2-650M residue embeddings and CheMeleon atom embeddings feed a shared interaction block. Each endpoint has its own second interaction block and scalar head. The ensemble averages three predictions per endpoint in log₁₀ space.
 
-## Install
-
-Install a PyTorch build compatible with your GPU, then:
-
-```bash
-python -m pip install -e '.[dev]'
-pytest -q
-ruff check .
-```
+![Enz2Prop architecture, endpoint readouts and three-seed ensemble](docs/figures/architecture.svg)
 
 ## Predict
 
-The selected weights are private: [Enz2Prop D01 weights](https://huggingface.co/dn-gh/EnzPred-D01).
-The pinned revision is in [manifests/d01.json](manifests/d01.json).
-Download directly to the machine holding your scientific inputs.
+Install PyTorch for your device, then install the raw-input dependencies from the checkout.
+
+```bash
+python -m pip install -e '.[inference]'
+```
+
+Supply the verified ensemble checkpoint on the execution machine. The bundle includes both encoders, all three fitted members, their training scalers, and the vocabulary. The checkpoint must be supplied separately. [Checkpoint identity](manifests/enz2prop.json)
 
 ```python
 from enz2prop import Predictor
-from enz2prop.data import Dataset
 
-data = Dataset('/remote/data/km.json')
-predictor = Predictor.from_manifest('/remote/models/Enz2Prop-D01/ensemble.json', device='cuda:0')
-predictions = predictor.predict(pairs, data=data, endpoints=['km', 'kcat', 'kcat_over_km'])
+model = Predictor.from_checkpoint("Enz2Prop-SharedFirst-ESM2-CheMeleon-x3.pt", device="cuda")
+log10_kinetics = model.predict(sequence, substrate_smiles)
 ```
-
-Pairs identify cached sequences and molecular graphs. Raw-sequence encoding is
-not implemented. Each bundle includes its TRAIN scaler and fine-tuned molecular
-encoder. Ensembles average log10 predictions; efficiency is not a derived quotient.
 
 ## Train and ablate
 
+The reference config trains one joint model per seed. Supply a directory with the three endpoint manifests and matching frozen feature banks. Use separate output directories for seeds 0, 10, and 20. [Dataset format](docs/data-contract.md)
+
 ```bash
-enz2prop train --config configs/reference/d01.toml \
-  --dataset /remote/data/km.json --chemeleon /remote/assets/chemeleon_mp.pt \
-  --seed 0 --device cuda:0 --output /remote/runs/d01-km-seed0
+enz2prop config configs/reference/enz2prop.toml
+enz2prop train --config configs/reference/enz2prop.toml \
+  --dataset /data/catlog/esm2-650m-chemeleon --seed 0 --device cuda:0 --output runs/seed-0
 ```
 
-Ablations extend the reference TOML. Included examples remove global skips,
-remove interaction blocks or freeze CheMeleon. Metrics are registered functions;
-reporting metrics and checkpoint selection are separate settings. Explicit
-experiment plans run through the same trainer, without automatic sweeps or retries.
+The 15 ablation configs inherit the reference and specify the tested changes. Encoder variants require the matching protein and molecule caches. [Reference config](configs/reference/enz2prop.toml) · [Ablation configs](configs/ablations/joint) · [Training and selection](docs/architecture.md)
 
-## Documentation
+## Results
 
-- [Architecture](docs/architecture.md)
-- [Input format](docs/data-contract.md)
-- [Ablations and metrics](docs/experiments.md)
-- [Checkpoints and ensembles](docs/reproduction.md)
+On the CatLog random holdout, reference MAE was **0.456** for Km, **0.507** for kcat, and **0.682** for measured efficiency. Each baseline comparison uses the same eligible rows for both models. We trained all five baselines from scratch on the CatLog training split using each method’s official training code. [Baseline repositories](docs/results/README.md#random-test)
 
-Keep datasets, caches, weights and predictions outside Git on remote storage.
-Tests use synthetic CPU inputs. Trained-checkpoint GPU parity through this package
-has not been verified. There are no GitHub workflows.
+![Table of four random-test metrics for Enz2Prop and matched baselines](docs/figures/benchmark-test.svg)
+
+![Absolute MAE at four OOD sequence-identity cutoffs](docs/figures/benchmark-ood-mae.svg)
+
+[Encoder and architecture plots, absolute MAEs and sample counts](docs/results/README.md)

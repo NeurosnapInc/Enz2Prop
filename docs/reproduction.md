@@ -1,5 +1,9 @@
 # Checkpoints and ensembles
 
+The released raw-input ensemble loads through `Predictor.from_checkpoint`. Verify its digest against [the reference manifest](../manifests/enz2prop.json). Training from the reference config writes one joint `best.pt` per seed with three scalers. To freeze new joint fits, list the same selected checkpoint once per endpoint for each seed. The freeze, evaluate and aggregate commands below accept those entries.
+
+## Archived independent-endpoint weights
+
 Selected pretrained weights are in the private Hugging Face repository
 [Enz2Prop D01 weights](https://huggingface.co/dn-gh/EnzPred-D01).
 Use the revision in `manifests/d01.json` when downloading on the execution machine:

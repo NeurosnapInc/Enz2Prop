@@ -1,0 +1,27 @@
+[model]
+name = "enz2prop"
+protein_encoder = "esm2_t33_650M_UR50D"
+molecule_encoder = "chemeleon"
+interaction_width = 256
+local_layers = 2
+interaction_layers = 2
+global_skips = true
+freeze_chem = true
+dropout = 0.1
+
+[training]
+epochs = 80
+patience = 12
+batch_size = 32
+microbatch = 32
+preload_features = true
+warmup_epochs = 3
+lr_new = 0.0003
+lr_pretrained = 0.00001
+weight_decay = 0.0001
+clip_norm = 1.0
+loss = "smooth_l1"
+beta = 0.5
+selection_metric = "mae"
+selection_mode = "min"
+metrics = ["mae", "rmse", "r2", "spearman"]

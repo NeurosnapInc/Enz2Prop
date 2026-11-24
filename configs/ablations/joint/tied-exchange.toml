@@ -1,0 +1,4 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+tied_exchange = true

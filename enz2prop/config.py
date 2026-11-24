@@ -5,6 +5,8 @@ from pathlib import Path
 import math
 import tomllib
 
+from .contracts import ATOM_CONTRACTS, PROTEIN_CONTRACTS
+
 ENDPOINTS = ("km", "kcat", "kcat_over_km")
 
 
@@ -17,9 +19,37 @@ class ModelConfig:
     freeze_chem: bool = False
     dropout: float = 0.1
 
+    protein_encoder: str = "esm2_t33_650M_UR50D"
+
+    interaction_width: int = 256
+    molecule_encoder: str = "chemeleon"
+    uniform_attention: bool = False
+    tied_exchange: bool = False
+
     def __post_init__(self):
-        if self.name != "d01":
+        if (
+            type(self.interaction_width) is not int
+            or self.interaction_width < 4
+            or self.interaction_width % 4
+        ):
+            raise ValueError("Interaction width must be a positive multiple of four")
+        if self.protein_encoder not in PROTEIN_CONTRACTS:
+            raise ValueError(f"Unknown protein encoder: {self.protein_encoder}")
+        if self.name not in ("enz2prop", "d01", "kermt_cached"):
             raise ValueError(f"Unknown model: {self.name}")
+        if self.molecule_encoder not in ATOM_CONTRACTS:
+            raise ValueError("Unknown molecular encoder")
+        if any(type(flag) is not bool for flag in (self.uniform_attention, self.tied_exchange)):
+            raise ValueError("Attention flags must be booleans")
+        if self.name == "enz2prop":
+            if not self.freeze_chem or (self.local_layers, self.interaction_layers) != (2, 2):
+                raise ValueError(
+                    "Enz2Prop uses frozen encoders, two local layers and two exchanges"
+                )
+        elif self.uniform_attention or self.tied_exchange or self.molecule_encoder != "chemeleon":
+            raise ValueError("Joint model options require enz2prop")
+        if self.name == "kermt_cached" and self.freeze_chem:
+            raise ValueError("Cached KERMT features already have a frozen encoder")
         for n in (self.local_layers, self.interaction_layers):
             if type(n) is not int or not 0 <= n <= 2:
                 raise ValueError("Layer counts must be integers in [0, 2]")
@@ -44,9 +74,12 @@ class TrainConfig:
     beta: float = 0.5
     selection_metric: str = "mae"
     selection_mode: str = "min"
+    preload_features: bool = False
     metrics: list[str] = field(default_factory=lambda: ["mae", "rmse", "r2", "spearman"])
 
     def __post_init__(self):
+        if type(self.preload_features) is not bool:
+            raise ValueError("preload_features must be boolean")
         for n in (self.epochs, self.patience, self.batch_size, self.microbatch):
             if type(n) is not int or n < 1:
                 raise ValueError("Epoch, patience and batch counts must be positive integers")

@@ -18,12 +18,14 @@ def pool(x, valid):
 
 
 class Local(nn.Module):
-    def __init__(self, dilation, dropout=0.1):
+    def __init__(self, dilation, dropout=0.1, *, width=256):
         super().__init__()
-        self.norm = nn.LayerNorm(256)
-        self.conv = nn.Conv1d(256, 256, 5, padding=2 * dilation, dilation=dilation, groups=256)
+        self.norm = nn.LayerNorm(width)
+        self.conv = nn.Conv1d(
+            width, width, 5, padding=2 * dilation, dilation=dilation, groups=width
+        )
         self.ff = nn.Sequential(
-            nn.Linear(256, 512), nn.GELU(), nn.Dropout(dropout), nn.Linear(512, 256)
+            nn.Linear(width, 2 * width), nn.GELU(), nn.Dropout(dropout), nn.Linear(2 * width, width)
         )
         self.drop = nn.Dropout(dropout)
 
@@ -34,48 +36,58 @@ class Local(nn.Module):
 
 
 class Attention(nn.Module):
-    def __init__(self, dropout=0.1):
+    def __init__(self, dropout=0.1, *, width=256, sdpa=False, uniform=False):
         super().__init__()
-        self.q = nn.Linear(256, 256)
-        self.k = nn.Linear(256, 256)
-        self.v = nn.Linear(256, 256)
-        self.out = nn.Linear(256, 256)
+        self.sdpa = sdpa
+        self.uniform = uniform
+        self.head_width = width // 4
+        self.q = nn.Linear(width, width)
+        self.k = nn.Linear(width, width)
+        self.v = nn.Linear(width, width)
+        self.out = nn.Linear(width, width)
         self.drop = nn.Dropout(dropout)
 
     def forward(self, q, kv, qvalid, kvalid):
-        b, length, _ = q.shape
+        b, length, width = q.shape
         n = kv.shape[1]
-        Q = self.q(q).view(b, length, 4, 64).transpose(1, 2)
-        K = self.k(kv).view(b, n, 4, 64).transpose(1, 2)
-        V = self.v(kv).view(b, n, 4, 64).transpose(1, 2)
-        scores = (Q @ K.transpose(-2, -1)) / 8
-        scores = scores.masked_fill(~kvalid[:, None, None, :], -torch.inf)
-        z = self.drop(scores.softmax(-1)) @ V
-        return mask(self.out(z.transpose(1, 2).reshape(b, length, 256)), qvalid)
+        Q = self.q(q).view(b, length, 4, self.head_width).transpose(1, 2)
+        K = self.k(kv).view(b, n, 4, self.head_width).transpose(1, 2)
+        V = self.v(kv).view(b, n, 4, self.head_width).transpose(1, 2)
+        valid = kvalid[:, None, None, :]
+        if self.sdpa:
+            if self.uniform:
+                Q, K = torch.zeros_like(Q), torch.zeros_like(K)
+            z = torch.nn.functional.scaled_dot_product_attention(
+                Q, K, V, attn_mask=valid, dropout_p=self.drop.p if self.training else 0.0
+            )
+        else:
+            scores = (Q @ K.transpose(-2, -1)) / math.sqrt(self.head_width)
+            z = self.drop(scores.masked_fill(~valid, -torch.inf).softmax(-1)) @ V
+        return mask(self.out(z.transpose(1, 2).reshape(b, length, width)), qvalid)
 
 
 class Exchange(nn.Module):
-    def __init__(self, dropout=0.1):
+    def __init__(self, dropout=0.1, *, width=256, sdpa=False, uniform=False):
         super().__init__()
-        self.p_norm = nn.LayerNorm(256)
-        self.a_norm = nn.LayerNorm(256)
-        self.p_att = Attention(dropout)
-        self.a_att = Attention(dropout)
+        self.p_norm = nn.LayerNorm(width)
+        self.a_norm = nn.LayerNorm(width)
+        self.p_att = Attention(dropout, width=width, sdpa=sdpa, uniform=uniform)
+        self.a_att = Attention(dropout, width=width, sdpa=sdpa, uniform=uniform)
         self.p_gate = nn.Parameter(torch.tensor(math.log(0.1 / 0.9)))
         self.a_gate = nn.Parameter(torch.tensor(math.log(0.1 / 0.9)))
         self.p_ff = nn.Sequential(
-            nn.LayerNorm(256),
-            nn.Linear(256, 512),
+            nn.LayerNorm(width),
+            nn.Linear(width, 2 * width),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(512, 256),
+            nn.Linear(2 * width, width),
         )
         self.a_ff = nn.Sequential(
-            nn.LayerNorm(256),
-            nn.Linear(256, 512),
+            nn.LayerNorm(width),
+            nn.Linear(width, 2 * width),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(512, 256),
+            nn.Linear(2 * width, width),
         )
         self.drop = nn.Dropout(dropout)
 

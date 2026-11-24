@@ -5,12 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "enz2prop"
 version = "0.1.0"
-description = "D01 enzyme kinetics prediction and reproducible ablations"
+description = "Enz2Prop enzyme kinetics prediction and reproducible ablations"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "torch>=2.4", "chemprop==2.2.1"]
 
 [project.optional-dependencies]
+inference = ["transformers==5.23.0"]
+plots = ["matplotlib>=3.8"]
+esmc = ["transformers==5.23.0"]
 dev = ["pytest>=8", "ruff>=0.9"]
 
 [project.scripts]
