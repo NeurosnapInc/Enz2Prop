@@ -19,7 +19,7 @@ The reference is the ESM2-650M / CheMeleon three-seed Enz2Prop ensemble. All fig
 
 ![Random-test metrics for enzyme kinetics on matched rows](../figures/benchmark-test.svg)
 
-We trained all five baselines from scratch on the CatLog training split using each method’s official training code.
+We trained all five published baselines from scratch on the CatLog training split using each method’s official training code. The training-median and ridge regression controls use the same split. [Control scripts](../../scripts/linear_controls/) · [Control scores and sample counts](linear-controls.csv)
 
 The table gives absolute scores and the number of measured pairs for each model. The additional Enz2Prop rows for CatPred use the same eligible measurements as CatPred. The split is fixed across all metrics. R² measures explained variation relative to predicting the test mean. Spearman ρ measures rank association. RMSE and MAE use log₁₀ units.
 
