@@ -6,6 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "enz2prop"
 version = "0.1.0"
 description = "Enz2Prop enzyme kinetics prediction and reproducible ablations"
+authors = [
+    { name = "Danial Gharaie Amirabadi" },
+    { name = "Keaun Amani" },
+]
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "torch>=2.4", "chemprop==2.2.1"]
