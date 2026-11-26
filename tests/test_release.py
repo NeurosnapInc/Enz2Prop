@@ -12,6 +12,31 @@ REFERENCE = CONFIGS / "reference/enz2prop.toml"
 VARIANTS = sorted((CONFIGS / "ablations/joint").glob("*.toml"))
 
 
+def test_all_reported_recipes_are_present():
+    ref = load_config(REFERENCE).model
+    models = [ref, *(load_config(path).model for path in VARIANTS)]
+    grid = {
+        (p, m)
+        for p in (ref.protein_encoder, "esmc_600m", "prostt5_aa2fold")
+        for m in ("chemeleon", "kermt", "molebert")
+    }
+    sizes = {(p, "chemeleon") for p in ("esm2150", "esm23b", "esmc300", "esmc6b")}
+    expected = {(p, m, False, False, True) for p, m in grid | sizes}
+    for uniform, tied, skips in ((True, False, True), (False, True, True), (False, False, False)):
+        expected.add((ref.protein_encoder, ref.molecule_encoder, uniform, tied, skips))
+    actual = {
+        (
+            m.protein_encoder,
+            m.molecule_encoder,
+            m.uniform_attention,
+            m.tied_exchange,
+            m.global_skips,
+        )
+        for m in models
+    }
+    assert len(models) == len(expected) and actual == expected
+
+
 @pytest.mark.parametrize("path", [REFERENCE, *VARIANTS], ids=lambda p: p.stem)
 def test_joint_recipe(path):
     cfg = load_config(path)
@@ -36,9 +61,13 @@ def test_joint_recipe(path):
     assert all(v.shape == (2,) and v.isfinite().all() for v in out.values())
 
 
-def test_train_and_evaluate_joint_config(tmp_path):
+@pytest.mark.parametrize("via_plan", [False, True], ids=["train", "run-plan"])
+def test_train_and_evaluate_joint_config(tmp_path, via_plan):
     """Train, freeze and score through the CLI on tiny synthetic cache manifests."""
     from enz2prop.cli import main
+    from enz2prop import Predictor
+    from enz2prop.data import Dataset
+    from enz2prop.evaluate import evaluate_bundle
     from enz2prop.provenance import binding, read_json, write_json
 
     cfg = tmp_path / "smoke.toml"
@@ -85,21 +114,42 @@ def test_train_and_evaluate_joint_config(tmp_path):
             ),
         )
     out = tmp_path / "seed-0"
-    main(
-        [
-            "train",
-            "--config",
-            str(cfg),
-            "--dataset",
-            str(datasets),
-            "--output",
-            str(out),
-            "--seed",
-            "0",
-            "--device",
-            "cpu",
-        ]
-    )
+    if via_plan:
+        plan, resolved = tmp_path / "plan.json", tmp_path / "resolved.json"
+        write_json(
+            plan,
+            {
+                "reference": str(REFERENCE),
+                "runs": [
+                    {
+                        "id": "smoke",
+                        "config": str(cfg),
+                        "dataset": str(datasets),
+                        "output": str(out),
+                        "seed": 0,
+                        "device": "cpu",
+                    }
+                ],
+            },
+        )
+        main(["plan", str(plan), str(resolved)])
+        main(["run-plan", str(resolved), "--receipt", str(tmp_path / "execution.json")])
+    else:
+        main(
+            [
+                "train",
+                "--config",
+                str(cfg),
+                "--dataset",
+                str(datasets),
+                "--output",
+                str(out),
+                "--seed",
+                "0",
+                "--device",
+                "cpu",
+            ]
+        )
     checkpoint = binding(out / "best.pt")
     spec = tmp_path / "spec.json"
     write_json(
@@ -113,6 +163,12 @@ def test_train_and_evaluate_joint_config(tmp_path):
     )
     frozen = tmp_path / "frozen.json"
     main(["freeze", str(spec), str(frozen)])
+    with pytest.raises(FileExistsError):
+        main(["freeze", str(spec), str(frozen)])
+    data = Dataset(datasets / "km.json")
+    with pytest.raises(ValueError, match="frozen"):
+        evaluate_bundle(out / "best.pt", checkpoint["sha256"], data, "test", tmp_path / "test.json")
+    predicted = Predictor.from_manifest(frozen).predict(data.rows("val"), data=data)
     for ep in ENDPOINTS:
         scored = tmp_path / f"{ep}-scored.json"
         main(
@@ -135,6 +191,7 @@ def test_train_and_evaluate_joint_config(tmp_path):
         assert read_json(scored)["predictions"] == pytest.approx(
             read_json(out / f"best-val-{ep}.json")["predictions"], abs=1e-5
         )
+        assert predicted[ep] == pytest.approx(read_json(scored)["predictions"], abs=1e-5)
         metrics = tmp_path / f"{ep}-metrics.json"
         main(
             [

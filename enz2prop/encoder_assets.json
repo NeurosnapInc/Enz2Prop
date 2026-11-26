@@ -1,0 +1,88 @@
+{
+  "esm2150": {
+    "files": {
+      "config.json": "52e04179e6fbad6663a94ea5cc44f09d764c5cd4",
+      "model.safetensors": "c3f1da8aea53bddd32c246c86168c23b9fd72341fb9db9a94436f855f5053566",
+      "special_tokens_map.json": "ba0f9b53dbbf27934f7555e5d31e37bdea9317f1",
+      "tokenizer_config.json": "3f0d47e841e1cb75257aeaf76d156802899a217e",
+      "vocab.txt": "6b946952cc35537226f07fd70957ee2f848880d2"
+    },
+    "repo": "facebook/esm2_t30_150M_UR50D",
+    "revision": "a695f6045e2e32885fa60af20c13cb35398ce30c"
+  },
+  "esm23b": {
+    "files": {
+      "config.json": "69e7563923f87d2d7439bfb83e5a19b44b46d71b",
+      "pytorch_model-00001-of-00002.bin": "0f971f11c449d21422aa982b791619c10351972992c735f4c3cd43fe09790412",
+      "pytorch_model-00002-of-00002.bin": "7560b46fc383c691fb74b915b7d4bcef40d3df181447f16ba4b298845e308d0c",
+      "pytorch_model.bin.index.json": "5918b3dec9d885ee264f6c2df5291ca4dba5d4ad",
+      "special_tokens_map.json": "ba0f9b53dbbf27934f7555e5d31e37bdea9317f1",
+      "tokenizer_config.json": "3f0d47e841e1cb75257aeaf76d156802899a217e",
+      "vocab.txt": "6b946952cc35537226f07fd70957ee2f848880d2"
+    },
+    "repo": "facebook/esm2_t36_3B_UR50D",
+    "revision": "476b639933c8baad5ad09a60ac1a87f987b656fc"
+  },
+  "esm2_t33_650M_UR50D": {
+    "files": {
+      "config.json": "a956a25d277f30bd870d3760b9a116f19ead885e",
+      "model.safetensors": "a08adabb949fa67ad3c14b509d04fd60368b35007b0095e3358f81200c4f4db0",
+      "special_tokens_map.json": "ba0f9b53dbbf27934f7555e5d31e37bdea9317f1",
+      "tokenizer_config.json": "3f0d47e841e1cb75257aeaf76d156802899a217e",
+      "vocab.txt": "6b946952cc35537226f07fd70957ee2f848880d2"
+    },
+    "repo": "facebook/esm2_t33_650M_UR50D",
+    "revision": "08e4846e537177426273712802403f7ba8261b6c"
+  },
+  "esmc300": {
+    "files": {
+      "config.json": "7fe728a0eb3fb81b24491d6cc1de816bf7797c27",
+      "model.safetensors": "b06a03aa359c29a889151da4a07a517f2c307c1fcc61c8b767ec5360dd40cb49",
+      "special_tokens_map.json": "c907ee1dc19b24241749b32d665c291c7e6e8e4b",
+      "tokenizer.json": "81c797f56768b22dec0301fa771f018b7e43e98c",
+      "tokenizer_config.json": "f49f57b24a1c93bd544974811e8ecbd61b7fae89"
+    },
+    "repo": "biohub/ESMC-300M",
+    "revision": "96a2d8d61654ac0c08881be44da6c867686449b9"
+  },
+  "esmc6b": {
+    "files": {
+      "config.json": "afcd8e1e8e6bf39a962896d773d68ffdadd02e99",
+      "model-00001-of-00006.safetensors": "80cc4a51f218de3bbe06aa56fe55bc695f0b7707159c01f3e4d8aa49c8cf38b4",
+      "model-00002-of-00006.safetensors": "273740475dcd0cab8b9b591f5458679a5a9cc96cd1e8108fb856b1ec5d581c06",
+      "model-00003-of-00006.safetensors": "00769f0e680aeae99c4ea877f61c5c6532faf9a0726e6a7cb449d3ef9953d993",
+      "model-00004-of-00006.safetensors": "1287dd34cb55f2d9730b81d961c8a693bec4cc3d0c3c13adb6a91e950f6de933",
+      "model-00005-of-00006.safetensors": "fef715f2b9f0bc52f846f07fba9d5183ff8eef20edadc3e6bfb67070ebcbf4b2",
+      "model-00006-of-00006.safetensors": "7f88f2e9a88439be6672f5dfa6ae369c7ae87fb533e0a25a073f706cd9ac5ddd",
+      "model.safetensors.index.json": "08a3b0c87c9d3b4b255059e9db9ce6d738312d9a",
+      "special_tokens_map.json": "c907ee1dc19b24241749b32d665c291c7e6e8e4b",
+      "tokenizer.json": "81c797f56768b22dec0301fa771f018b7e43e98c",
+      "tokenizer_config.json": "f49f57b24a1c93bd544974811e8ecbd61b7fae89"
+    },
+    "repo": "biohub/ESMC-6B",
+    "revision": "af1602ba7406f521b11bf8f81d52af378cde09e4"
+  },
+  "esmc_600m": {
+    "files": {
+      "config.json": "ec29f6009b21d710f64bf1c058f3a9710833d692",
+      "model.safetensors": "526573c304b7718f9cfd2a8adf79638feb6752eb38056968bf21d9036b7882ce",
+      "special_tokens_map.json": "c907ee1dc19b24241749b32d665c291c7e6e8e4b",
+      "tokenizer.json": "81c797f56768b22dec0301fa771f018b7e43e98c",
+      "tokenizer_config.json": "f49f57b24a1c93bd544974811e8ecbd61b7fae89"
+    },
+    "repo": "biohub/ESMC-600M",
+    "revision": "5e366569e675ad5ae3512f66bf0b53ffe80ee83e"
+  },
+  "prostt5_aa2fold": {
+    "files": {
+      "added_tokens.json": "60fe6bb247c90b8545d7b73820cd796ce6dcbd59",
+      "config.json": "156a660803b72a61e46b106b90915450554b0c20",
+      "pytorch_model.bin": "85a7f30cbfdd6c685e31058ec0be04992df81726d8b626e5b51ef27bac32bd33",
+      "special_tokens_map.json": "2c19eb6e3b583f52d34b903b5978d3d30b6b7682",
+      "spiece.model": "74da7b4afcde53faa570114b530c726135bdfcdb813dec3abfb27f9d44db7324",
+      "tokenizer_config.json": "69727dcfb8e63f04b5c74cb7da9c9ca3df382969"
+    },
+    "repo": "Rostlab/ProstT5",
+    "revision": "d7d097d5bf9a993ab8f68488b4681d6ca70db9e5"
+  }
+}

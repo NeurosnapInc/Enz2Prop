@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.26", "torch>=2.4", "chemprop==2.2.1"]
 inference = ["transformers==5.23.0"]
 plots = ["matplotlib>=3.8"]
 esmc = ["transformers==5.23.0"]
+encoders = ["transformers==5.23.0", "sentencepiece>=0.2", "protobuf>=4", "torch-geometric>=2.7,<2.9"]
 dev = ["pytest>=8", "ruff>=0.9"]
 
 [project.scripts]
@@ -21,6 +22,9 @@ enz2prop = "enz2prop.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["enz2prop*"]
+
+[tool.setuptools.package-data]
+enz2prop = ["encoder_assets.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

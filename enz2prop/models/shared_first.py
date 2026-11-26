@@ -4,17 +4,14 @@ import torch
 from torch import nn
 
 from ..config import ENDPOINTS, ModelConfig
-from ..contracts import ATOM_CONTRACTS
-from ..contracts import KERMT_CONTRACT, PROTEIN_CONTRACTS
+from ..contracts import ATOM_CONTRACTS, PROTEIN_CONTRACTS
 from .blocks import Exchange, Local, mask, mean, pool, scalar_head
 
 
 class EndpointBranch(nn.Module):
-    def __init__(self, width, dropout, protein_width, atom_width, config):
+    def __init__(self, width, dropout, protein_width, atom_width, config, *, sdpa):
         super().__init__()
-        self.exchange = Exchange(
-            dropout, width=width, sdpa=config.name == "enz2prop", uniform=config.uniform_attention
-        )
+        self.exchange = Exchange(dropout, width=width, sdpa=sdpa, uniform=config.uniform_attention)
         self.global_skips = config.global_skips
         ad = atom_width
         self.p_skip = nn.Sequential(
@@ -33,31 +30,19 @@ class EndpointBranch(nn.Module):
 
 
 class Enz2Prop(nn.Module):
-    def __init__(self, config=None):
+    def __init__(self, config=None, *, sdpa=True):
         super().__init__()
-        config = config or ModelConfig(name="enz2prop", freeze_chem=True)
-        if config.name == "enz2prop":
-            ad = ATOM_CONTRACTS[config.molecule_encoder]["width"]
-        elif (config.name, config.local_layers, config.interaction_layers, config.global_skips) == (
-            "kermt_cached",
-            2,
-            2,
-            True,
-        ):
-            ad = KERMT_CONTRACT["width"]
-        else:
-            raise ValueError("Expected a joint Enz2Prop or archived Shared-first config")
+        config = config or ModelConfig()
+        ad = ATOM_CONTRACTS[config.molecule_encoder]["width"]
         self.config = config
         w, drop = config.interaction_width, config.dropout
         pd = PROTEIN_CONTRACTS[config.protein_encoder]["width"]
         self.p_stem = nn.Sequential(nn.LayerNorm(pd), nn.Linear(pd, w))
         self.a_stem = nn.Sequential(nn.LayerNorm(ad), nn.Linear(ad, w))
         self.local = nn.ModuleList(Local(d, drop, width=w) for d in (1, 2))
-        self.shared_exchange = Exchange(
-            drop, width=w, sdpa=config.name == "enz2prop", uniform=config.uniform_attention
-        )
+        self.shared_exchange = Exchange(drop, width=w, sdpa=sdpa, uniform=config.uniform_attention)
         self.branches = nn.ModuleDict(
-            {ep: EndpointBranch(w, drop, pd, ad, config) for ep in ENDPOINTS}
+            {ep: EndpointBranch(w, drop, pd, ad, config, sdpa=sdpa) for ep in ENDPOINTS}
         )
         if config.tied_exchange:
             for ep in ENDPOINTS[1:]:

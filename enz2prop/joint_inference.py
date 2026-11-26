@@ -1,4 +1,4 @@
-"""Offline raw-sequence/SMILES inference for the shared-first ensemble checkpoint."""
+"""Offline raw-sequence/SMILES inference for the three-seed KERMT encoder ablations."""
 
 from argparse import Namespace
 from contextlib import nullcontext
@@ -12,7 +12,7 @@ import torch
 
 from .config import ENDPOINTS, ModelConfig
 from .features import ESMC_CONTRACT, FEATURE_CONTRACT, KERMT_CONTRACT
-from .models.shared_first import SharedFirst
+from .models.shared_first import Enz2Prop
 from .provenance import sha256
 
 FORMAT = "enz2prop-shared-first-raw-v1"
@@ -82,11 +82,21 @@ def frozen_pair_payload(protein_dir, atom_checkpoint, *, protein_encoder=ESMC_CO
     }
 
 
-def supported_members(heads, checkpoint_format):
-    seeds = [head["seed"] for head in heads]
-    return seeds == [0, 10, 20] or (
-        checkpoint_format == FORMAT and seeds == list(range(0, 100, 10))
-    )
+def kermt_head(options, *, architecture=None):
+    # Earlier joint KERMT bundles identify the head through its config and use explicit attention.
+    if options.get("name") == "kermt_cached":
+        if options.get("global_skips", True) is not True:
+            raise ValueError("The original joint KERMT checkpoint includes both global skips")
+        options = {**options, "name": "enz2prop", "molecule_encoder": "kermt", "freeze_chem": True}
+        architecture = "shared_first_v1"
+    config = ModelConfig(**options)
+    if config.molecule_encoder != "kermt" or architecture not in (
+        None,
+        "enz2prop",
+        "shared_first_v1",
+    ):
+        raise ValueError("Expected a joint KERMT checkpoint")
+    return Enz2Prop(config, sdpa=architecture != "shared_first_v1")
 
 
 def pack_checkpoint(
@@ -96,10 +106,11 @@ def pack_checkpoint(
     output,
     *,
     architecture="shared_first_v1",
-    checkpoint_format=FORMAT,
 ):
     """Package only fitted weights, tokenizer information, architecture and TRAIN scalers."""
     output = Path(output)
+    if architecture not in ("shared_first_v1", "enz2prop"):
+        raise ValueError("Expected a joint KERMT checkpoint")
     if output.exists():
         raise FileExistsError(output)
     heads = []
@@ -112,11 +123,16 @@ def pack_checkpoint(
             or ck["architecture"] != architecture
             or ck["endpoints"] != list(ENDPOINTS)
             or ck["target_space"] != "log10"
+            or (
+                ck["config"]["model"].get("name") != "kermt_cached"
+                and ck["config"]["model"].get("molecule_encoder") != "kermt"
+            )
         ):
             raise ValueError("Invalid selected joint member")
         heads.append(
             {
                 "seed": seed,
+                "architecture": architecture,
                 "weights": ck["state_dict"],
                 "model": ck["config"]["model"],
                 "scales": {
@@ -124,12 +140,12 @@ def pack_checkpoint(
                 },
             }
         )
-    if not supported_members(heads, checkpoint_format) or any(
+    if [head["seed"] for head in heads] != [0, 10, 20] or any(
         h["scales"] != heads[0]["scales"] or h["model"] != heads[0]["model"] for h in heads
     ):
         raise ValueError("Expected registered seeds in order and common training scalers")
     value = {
-        "format": checkpoint_format,
+        "format": FORMAT,
         "endpoints": list(ENDPOINTS),
         "target_space": "log10",
         **frozen_pair_payload(
@@ -246,24 +262,19 @@ class FrozenPairEncoder:
 class JointPredictor(FrozenPairEncoder):
     """All learned tensors come from the supplied checkpoint. Outputs are in log10 units."""
 
-    expected_format = FORMAT
-
-    def build_head(self, member):
-        return SharedFirst(ModelConfig(**member["model"]))
-
     def __init__(self, checkpoint, device="cpu"):
         cp = torch.load(checkpoint, map_location="cpu", weights_only=True, mmap=True)
         if (
-            cp.get("format") != self.expected_format
+            cp.get("format") != FORMAT
             or cp["endpoints"] != list(ENDPOINTS)
             or cp["target_space"] != "log10"
-            or not supported_members(cp["heads"], self.expected_format)
+            or [head["seed"] for head in cp["heads"]] != [0, 10, 20]
         ):
             raise ValueError("Unsupported Enz2Prop ensemble checkpoint")
         super().__init__(cp, device)
         self.heads = []
         for member in cp["heads"]:
-            net = self.build_head(member)
+            net = kermt_head(member["model"], architecture=member.get("architecture"))
             net.load_state_dict(member["weights"], strict=True, assign=True)
             net.to(self.device).eval().requires_grad_(False)
             self.heads.append((net, member["scales"]))

@@ -1,8 +1,0 @@
-[model]
-name = "kermt_cached"
-freeze_chem = false
-protein_encoder = "esmc_600m"
-
-[training]
-microbatch = 32
-preload_features = true

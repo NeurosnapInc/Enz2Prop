@@ -11,10 +11,9 @@ import tempfile
 
 import torch
 
-from enz2prop.config import ENDPOINTS, ModelConfig
+from enz2prop.config import ENDPOINTS
 from enz2prop.data import Dataset, to_device
-from enz2prop.joint_inference import JointPredictor, pack_checkpoint
-from enz2prop.models.shared_first import SharedFirst
+from enz2prop.joint_inference import JointPredictor, kermt_head, pack_checkpoint
 from enz2prop.provenance import binding, read_json, sha256, write_json
 
 
@@ -25,9 +24,7 @@ def raw_probe(checkpoint):
     print(json.dumps([model.predict(s, m) for s, m in pairs], allow_nan=False))
 
 
-def export_and_verify(
-    root, reference, protein, molecule, *, recovered_validation=False, retained_run=None
-):
+def export_and_verify(root, reference, protein, molecule, *, recovered_validation=False):
     run = root / "run"
     initial_exit = (root / "driver.exit").read_text().strip()
     recovery_path = root / "reporting-recovery/VALIDATION.json"
@@ -47,7 +44,7 @@ def export_and_verify(
     elif initial_exit != "0":
         raise ValueError("Training or validation failed")
     summary, frozen = read_json(run / "COMPLETE.json"), read_json(run / "frozen.json")
-    seeds = list(range(0, 100, 10)) if retained_run is not None else [0, 10, 20]
+    seeds = [0, 10, 20]
     if (
         summary["audit"] != "passed"
         or summary["fits"] != len(seeds)
@@ -62,8 +59,7 @@ def export_and_verify(
     checkpoint = deploy / f"Enz2Prop-shared-first-uniform{len(seeds)}.pt"
     members = []
     for seed in seeds:
-        owner = retained_run if retained_run is not None and seed in (0, 10, 20) else run
-        path = owner / "fits" / str(seed) / "best.pt"
+        path = run / "fits" / str(seed) / "best.pt"
         digest = sha256(path)
         rows = [m for m in frozen["members"] if m["seed"] == seed]
         if (
@@ -105,7 +101,7 @@ def export_and_verify(
                 raise ValueError(
                     f"Packaged head differs from the frozen checkpoint for seed {seed}"
                 )
-            net = SharedFirst(ModelConfig(**ck["config"]["model"])).cuda().eval()
+            net = kermt_head(ck["config"]["model"], architecture=ck["architecture"]).cuda().eval()
             net.load_state_dict(ck["state_dict"], strict=True)
             for i, row in enumerate(rows):
                 out = net(to_device(data.batch([row]), "cuda"))
@@ -152,7 +148,7 @@ def export_and_verify(
         "weights_include": [
             "ESMC-600M" if ck["config"]["model"]["protein_encoder"] == "esmc_600m" else "ESM2-650M",
             "KERMT atom encoder",
-            "three shared-first networks" if len(seeds) == 3 else "ten shared-first networks",
+            "three shared-first networks",
         ],
         "inputs": ["protein sequence", "substrate SMILES"],
         "outputs": list(ENDPOINTS),
@@ -172,7 +168,6 @@ def export_and_verify(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-probe", type=Path)
-    parser.add_argument("--retained-run", type=Path)
     parser.add_argument("--recovered-validation", action="store_true")
     for flag in ("root", "reference", "protein", "molecule"):
         parser.add_argument("--" + flag, type=Path)
@@ -186,5 +181,4 @@ if __name__ == "__main__":
             args.protein,
             args.molecule,
             recovered_validation=args.recovered_validation,
-            retained_run=args.retained_run,
         )

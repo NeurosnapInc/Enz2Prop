@@ -5,7 +5,7 @@ import torch
 from pathlib import Path
 
 from .data import to_device
-from .contracts import ATOM_CONTRACTS, KERMT_CONTRACT
+from .contracts import ATOM_CONTRACTS
 from .metrics import evaluate_metrics
 from .provenance import write_json
 
@@ -28,11 +28,7 @@ def predict_member(
     if contract and model.config.protein_encoder != contract["encoder"]:
         raise ValueError("Model and dataset protein encoders differ")
     graph = getattr(data, "spec", {}).get("graph_contract")
-    if model.config.name == "enz2prop":
-        expected_graph = ATOM_CONTRACTS[model.config.molecule_encoder]
-    else:
-        expected_graph = KERMT_CONTRACT
-    if graph and graph != expected_graph:
+    if graph and graph != ATOM_CONTRACTS[model.config.molecule_encoder]:
         raise ValueError("Model and dataset molecular encoders differ")
     model.eval()
     predictions = []
@@ -41,8 +37,7 @@ def predict_member(
             if counts is not None:
                 counts[count_key] += 1
             z = model(to_device(data.batch(rows[start : start + microbatch]), device))
-            if model.config.name == "enz2prop":
-                z = z[endpoint or data.endpoint]
+            z = z[endpoint or data.endpoint]
             pred = z * scaler["std"] + scaler["mean"]
             if not torch.isfinite(pred).all() or pred.shape != (
                 len(rows[start : start + microbatch]),

@@ -1,36 +1,27 @@
-"""Portable Enz2Prop and cached KERMT checkpoint bundles."""
+"""Load a joint Enz2Prop checkpoint for one measured endpoint."""
 
 import math
-from pathlib import Path
 import torch
 
 from .config import ENDPOINTS, from_dict
-from .contracts import KERMT_CONTRACT
-from .models.kermt import KermtEndpoint
+from .models.shared_first import Enz2Prop
 from .provenance import sha256
 
 SCHEMA = 1
 
 
 def validate_bundle(bundle, *, endpoint=None):
-    if bundle.get("architecture") == "enz2prop":
-        if (
-            bundle["endpoints"] != list(ENDPOINTS)
-            or endpoint not in ENDPOINTS
-            or from_dict(bundle["config"]).model.name != "enz2prop"
-        ):
-            raise ValueError("Expected a joint model with all three measured endpoints")
-        contracts = bundle["dataset_contracts"][endpoint]
-        bundle = dict(
-            bundle,
-            endpoint=endpoint,
-            scaler=bundle["scalers"][endpoint],
-            provenance={"seed": bundle["seed"], **contracts},
-        )
-    if bundle.get("schema_version") != SCHEMA or bundle.get("endpoint") not in ENDPOINTS:
-        raise ValueError("Unsupported checkpoint schema or endpoint")
-    from_dict(bundle["config"])
-    scale = bundle["scaler"]
+    if bundle.get("schema_version") != SCHEMA or bundle.get("architecture") not in (
+        "enz2prop",
+        "shared_first_v1",
+    ):
+        raise ValueError("Unsupported joint checkpoint")
+    if bundle["endpoints"] != list(ENDPOINTS) or endpoint not in ENDPOINTS:
+        raise ValueError("Expected a joint model with all three measured endpoints")
+    config = from_dict(bundle["config"])
+    if bundle["architecture"] == "shared_first_v1" and config.model.molecule_encoder != "kermt":
+        raise ValueError("Expected a joint KERMT checkpoint")
+    scale = bundle["scalers"][endpoint]
     if not math.isfinite(scale["mean"]) or not math.isfinite(scale["std"]) or scale["std"] <= 0:
         raise ValueError("Invalid TRAIN scaler")
     if not bundle["state_dict"] or any(
@@ -39,26 +30,12 @@ def validate_bundle(bundle, *, endpoint=None):
         raise ValueError("Empty or nonfinite model state")
     if bundle["target_space"] != "log10":
         raise ValueError("Checkpoint target space must be log10")
-    return bundle
-
-
-def save_bundle(path, model, *, config, endpoint, scaler, chem_hparams, provenance, selection):
-    value = {
-        "schema_version": SCHEMA,
-        "state_dict": model.state_dict(),
-        "config": config.to_dict(),
-        "endpoint": endpoint,
-        "scaler": scaler,
-        "chem_hparams": chem_hparams,
-        "provenance": provenance,
-        "selection": selection,
-        "target_space": "log10",
-    }
-    validate_bundle(value)
-    path = Path(path)
-    tmp = path.with_name(path.name + ".partial")
-    torch.save(value, tmp)
-    tmp.replace(path)
+    return dict(
+        bundle,
+        endpoint=endpoint,
+        scaler=scale,
+        provenance={"seed": bundle["seed"], **bundle["dataset_contracts"][endpoint]},
+    )
 
 
 def load_bundle(path, *, expected_sha256, device="cpu", endpoint=None):
@@ -68,14 +45,7 @@ def load_bundle(path, *, expected_sha256, device="cpu", endpoint=None):
         torch.load(path, map_location="cpu", weights_only=True), endpoint=endpoint
     )
     config = from_dict(value["config"])
-    if value.get("architecture") == "enz2prop":
-        from .models.shared_first import Enz2Prop
-
-        model = Enz2Prop(config.model)
-    else:
-        if value["chem_hparams"] != KERMT_CONTRACT:
-            raise ValueError("Checkpoint KERMT feature contract mismatch")
-        model = KermtEndpoint(config.model)
+    model = Enz2Prop(config.model, sdpa=value["architecture"] == "enz2prop")
     model.load_state_dict(value["state_dict"], strict=True)
     model.to(device).eval().requires_grad_(False)
     return model, value

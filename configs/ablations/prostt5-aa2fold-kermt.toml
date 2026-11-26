@@ -1,4 +1,0 @@
-extends = "esmc-kermt.toml"
-
-[model]
-protein_encoder = "prostt5_aa2fold"

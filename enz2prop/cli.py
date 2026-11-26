@@ -10,7 +10,6 @@ def main(argv=None):
     p = commands.add_parser("config", help="Resolve configuration without model calls")
     p.add_argument("path")
     p = commands.add_parser("train", help="Train one seed into a new directory")
-    p.add_argument("--molecule-checkpoint")
     for option in ("config", "dataset", "output"):
         p.add_argument("--" + option, required=True)
     p.add_argument("--seed", type=int, required=True)
@@ -54,8 +53,7 @@ def main(argv=None):
             fit(
                 load_config(args.config),
                 args.dataset,
-                args.molecule_checkpoint,
-                args.output,
+                output=args.output,
                 seed=args.seed,
                 device=args.device,
             )

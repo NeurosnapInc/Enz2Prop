@@ -7,7 +7,7 @@ import torch
 
 from .config import ENDPOINTS
 from .evaluate import prediction_document, score
-from .models.shared_first import SharedFirst
+from .models.shared_first import Enz2Prop
 from .provenance import read_json, sha256, write_json
 from .train import epoch_plans, loss_sum, make_optimizer, rate_factor, set_seed
 
@@ -39,17 +39,12 @@ def predict_validation(model, data, device, batch_size):
 
 
 def fit_joint(
-    config,
-    data,
-    seed,
-    directory,
-    plan_sha,
-    *,
-    device="cuda",
-    model_factory=None,
-    architecture="shared_first_v1",
+    config, data, seed, directory, plan_sha=None, *, device="cuda", architecture="enz2prop"
 ):
     c = config.training
+    sdpa = architecture == "enz2prop"
+    if not sdpa and (architecture != "shared_first_v1" or config.model.molecule_encoder != "kermt"):
+        raise ValueError("Expected Enz2Prop or the original joint KERMT architecture")
     directory.mkdir(parents=True, exist_ok=False)
     if plan_sha is None:
         plan = directory / "plan.json"
@@ -67,10 +62,8 @@ def fit_joint(
         )
         plan_sha = sha256(plan)
     set_seed(seed)
-    model = (SharedFirst(config.model) if model_factory is None else model_factory()).to(device)
-    optimizer = make_optimizer(
-        model, c, fused=config.model.name == "enz2prop" and torch.device(device).type == "cuda"
-    )
+    model = Enz2Prop(config.model, sdpa=sdpa).to(device)
+    optimizer = make_optimizer(model, c, fused=sdpa and torch.device(device).type == "cuda")
     set_seed(seed)
     batches = math.ceil(len(data.train) / c.batch_size)
     epochs = epoch_plans(seed, len(data.train), c.epochs)
@@ -79,19 +72,11 @@ def fit_joint(
         {
             "seed": seed,
             "parameters": sum(p.numel() for p in model.parameters()),
-            **(
-                {
-                    "shared_parameters": sum(
-                        p.numel()
-                        for k, p in model.named_parameters()
-                        if not k.startswith("branches.")
-                    ),
-                    "private_parameters_per_head": sum(
-                        p.numel() for p in model.branches[ENDPOINTS[0]].parameters()
-                    ),
-                }
-                if model_factory is None
-                else {"architecture": architecture}
+            "shared_parameters": sum(
+                p.numel() for k, p in model.named_parameters() if not k.startswith("branches.")
+            ),
+            "private_parameters_per_head": sum(
+                p.numel() for p in model.branches[ENDPOINTS[0]].parameters()
             ),
             "parameter_tensors": len(list(model.parameters())),
             "plan_sha256": plan_sha,
@@ -164,6 +149,8 @@ def fit_joint(
             stale, best = 0, macro
             cp = {
                 "architecture": architecture,
+                "schema_version": 1,
+                "dataset_contracts": data.contracts,
                 "state_dict": model.state_dict(),
                 "config": config.to_dict(),
                 "endpoints": list(ENDPOINTS),
@@ -173,9 +160,6 @@ def fit_joint(
                 "plan_sha256": plan_sha,
                 "target_space": "log10",
             }
-            if architecture == "enz2prop":
-                cp["schema_version"] = 1
-                cp["dataset_contracts"] = data.contracts
             temp = directory / "best.pt.partial"
             torch.save(cp, temp)
             temp.replace(directory / "best.pt")

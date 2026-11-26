@@ -35,24 +35,18 @@ class ModelConfig:
             raise ValueError("Interaction width must be a positive multiple of four")
         if self.protein_encoder not in PROTEIN_CONTRACTS:
             raise ValueError(f"Unknown protein encoder: {self.protein_encoder}")
-        if self.name not in ("enz2prop", "kermt_cached"):
+        if self.name != "enz2prop":
             raise ValueError(f"Unknown model: {self.name}")
         if self.molecule_encoder not in ATOM_CONTRACTS:
             raise ValueError("Unknown molecular encoder")
         if any(type(flag) is not bool for flag in (self.uniform_attention, self.tied_exchange)):
             raise ValueError("Attention flags must be booleans")
-        if self.name == "enz2prop":
-            if not self.freeze_chem or (self.local_layers, self.interaction_layers) != (2, 2):
-                raise ValueError(
-                    "Enz2Prop uses frozen encoders, two local layers and two exchanges"
-                )
-        elif self.uniform_attention or self.tied_exchange or self.molecule_encoder != "chemeleon":
-            raise ValueError("Joint model options require enz2prop")
-        for n in (self.local_layers, self.interaction_layers):
-            if type(n) is not int or not 0 <= n <= 2:
-                raise ValueError("Layer counts must be integers in [0, 2]")
-        if type(self.global_skips) is not bool or type(self.freeze_chem) is not bool:
-            raise ValueError("Model flags must be booleans")
+        if self.freeze_chem is not True or any(
+            type(n) is not int or n != 2 for n in (self.local_layers, self.interaction_layers)
+        ):
+            raise ValueError("Enz2Prop uses frozen encoders, two local layers and two exchanges")
+        if type(self.global_skips) is not bool:
+            raise ValueError("global_skips must be boolean")
         if not 0 <= self.dropout < 1:
             raise ValueError("dropout must be in [0, 1)")
 

@@ -54,9 +54,9 @@ class Attention(nn.Module):
         K = self.k(kv).view(b, n, 4, self.head_width).transpose(1, 2)
         V = self.v(kv).view(b, n, 4, self.head_width).transpose(1, 2)
         valid = kvalid[:, None, None, :]
+        if self.uniform:
+            Q, K = torch.zeros_like(Q), torch.zeros_like(K)
         if self.sdpa:
-            if self.uniform:
-                Q, K = torch.zeros_like(Q), torch.zeros_like(K)
             z = torch.nn.functional.scaled_dot_product_attention(
                 Q, K, V, attn_mask=valid, dropout_p=self.drop.p if self.training else 0.0
             )

@@ -1,4 +1,4 @@
-"""Run the three joint fits on the existing development split and audit their validation ensemble."""
+"""Reproduce the three-seed ESMC-600M/KERMT joint model on the paper split."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from scipy.stats import spearmanr
 
-from enz2prop.config import ENDPOINTS, from_dict, load_config
+from enz2prop.config import ENDPOINTS, load_config
 from enz2prop.ensemble import aggregate, uniform_mean
 from enz2prop.features import ESMC_CONTRACT, KERMT_CONTRACT
 from enz2prop.joint_data import JointDataset
@@ -35,7 +35,7 @@ def save_or_verify(path, contents, *, resume):
         write_json(path, contents, exclusive=True)
 
 
-def finalize(data, root, reference_root, plan_sha, *, resume=False):
+def finalize(data, root, plan_sha, *, resume=False):
     members = []
     selected = {}
     for seed in SEEDS:
@@ -83,25 +83,8 @@ def finalize(data, root, reference_root, plan_sha, *, resume=False):
         },
         resume=resume,
     )
-    results, comparisons = {}, {}
-    prior_summary = read_json(reference_root / "RESULTS.json")
-    prior_freeze = sha256(reference_root / "frozen.json")
-    baseline_receipts = {}
+    results = {}
     for ep in ENDPOINTS:
-        # The summary stores metrics and audit values; the endpoint receipt owns
-        # the row/label contract, frozen membership and metric definitions.
-        prior_path = reference_root / f"{ep}-VAL.json"
-        ref = read_json(prior_path)
-        baseline_receipts[ep] = sha256(prior_path)
-        if (
-            ref["metrics"] != prior_summary[ep]["metrics"]
-            or ref["decimal_audit"] != prior_summary[ep]["audit"]
-            or ref["contract"] != data.contracts[ep]["val"]
-            or ref["manifest_sha256"] != prior_freeze
-            or ref["members"] != len(SEEDS)
-            or ref["decimal_audit"]["status"] != "passed"
-        ):
-            raise ValueError(f"Width-256 reference mismatch for {ep}")
         paths = [root / "fits" / str(s) / f"best-val-{ep}.json" for s in SEEDS]
         result_path = root / f"{ep}-val.json"
         if resume and result_path.exists():
@@ -121,33 +104,20 @@ def finalize(data, root, reference_root, plan_sha, *, resume=False):
         rank = float(spearmanr(truth, [pred[i] for i in included]).statistic)
         if (
             not math.isclose(rank, result["metrics"]["spearman"], rel_tol=0, abs_tol=1e-12)
-            or ref["contract"] != result["contract"]
-            or ref["metrics"]["n"] != len(included)
-            or any(
-                result["metric_definitions"][m] != d for m, d in ref["metric_definitions"].items()
-            )
+            or result["contract"] != data.contracts[ep]["val"]
+            or result["metrics"]["n"] != len(included)
             or result["decimal_audit"]["status"] != "passed"
         ):
-            raise ValueError(f"Reference, rank or magnitude audit failed for {ep}")
+            raise ValueError(f"Validation rank or magnitude audit failed for {ep}")
         results[ep] = result
-        base = dict(ref["metrics"])
-        base.setdefault("mse", base["rmse"] ** 2)
-        comparisons[ep] = {
-            "joint": result["metrics"],
-            "width256": base,
-            "delta": {m: result["metrics"][m] - base[m] for m in METRICS},
-        }
     compact = {
         "dataset_id": data.release,
         "plan_sha256": plan_sha,
         "split": "val",
         "seeds": list(SEEDS),
         "freeze_sha256": sha256(frozen),
-        "baseline_freeze_sha256": prior_freeze,
-        "baseline_results_sha256": sha256(reference_root / "RESULTS.json"),
-        "baseline_endpoint_receipts": baseline_receipts,
         "selected": selected,
-        "endpoints": comparisons,
+        "endpoints": {ep: results[ep]["metrics"] for ep in ENDPOINTS},
         "audit": "passed",
         "test_forwards": 0,
         "fits": len(SEEDS),
@@ -160,7 +130,26 @@ def finalize(data, root, reference_root, plan_sha, *, resume=False):
 def run(args):
     torch.set_num_threads(3)
     c = load_config(args.config)
-    data = JointDataset(args.reference / "cache", args.reference)
+    registered = (
+        Path(__file__).resolve().parents[1] / "configs/ablations/joint/esmc-600m-kermt.toml"
+    )
+    if c != load_config(registered):
+        raise ValueError("This reproduction uses the ESMC-600M/KERMT joint config")
+    data = JointDataset(args.reference / "cache", model=c.model)
+    frozen = read_json(args.reference / "frozen.json")
+    if (
+        frozen["status"] != "frozen"
+        or frozen["dataset_id"] != data.release
+        or frozen["seeds"] != list(SEEDS)
+        or tuple(frozen["endpoints"]) != ENDPOINTS
+    ):
+        raise ValueError("Unexpected frozen benchmark split")
+    for ep in ENDPOINTS:
+        ref = frozen["references"][ep]
+        if ref["scaler"] != data.scalers[ep] or any(
+            ref[split] != expected for split, expected in data.contracts[ep].items()
+        ):
+            raise ValueError(f"Benchmark rows, masks, labels or training scaler differ for {ep}")
     count = len(data.train)
     recipe = c.training
     if (
@@ -176,9 +165,6 @@ def run(args):
         or sha256(args.atom_weights) != KERMT_CONTRACT["weights"]
     ):
         raise ValueError("Frozen encoder identity mismatch")
-    for rec in read_json(args.reference / "frozen.json")["references"].values():
-        if from_dict(rec["config"]) != c:
-            raise ValueError("Base training recipe differs from width-256 reference")
     plan = {
         "architecture": "shared_first_v1",
         "recipe": c.to_dict(),
@@ -189,6 +175,7 @@ def run(args):
         "scalers": data.scalers,
         "contracts": data.contracts,
         "dataset_id": data.release,
+        "split_manifest": binding(args.reference / "frozen.json"),
         "loss": "equal means of observed per-endpoint TRAIN-standardized SmoothL1 over an epoch",
         "selection": "earliest strictly lowest unweighted mean of three raw log10 validation MAEs",
         "epoch_cap": recipe.epochs,
@@ -197,7 +184,6 @@ def run(args):
         "molecular_encoder": KERMT_CONTRACT,
         "protein_encoder": ESMC_CONTRACT,
         "data_manifests": {ep: binding(ds.path) for ep, ds in data.views.items()},
-        "baseline_manifest": binding(args.reference / "frozen.json"),
         "source": source_record()["files"],
         "driver": binding(__file__),
         "runtime": runtime_record("cuda"),
@@ -211,8 +197,10 @@ def run(args):
         print("Loading verified frozen atom and residue features into VRAM", flush=True)
         data.preload("cuda")
         for seed in SEEDS:
-            fit_joint(c, data, seed, root / "fits" / str(seed), plan_sha)
-        finalize(data, root, args.reference, plan_sha)
+            fit_joint(
+                c, data, seed, root / "fits" / str(seed), plan_sha, architecture="shared_first_v1"
+            )
+        finalize(data, root, plan_sha)
     except Exception:
         write_json(
             root / "FAILED.json",
