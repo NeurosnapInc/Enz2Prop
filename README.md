@@ -1,8 +1,12 @@
 # Enz2Prop
 
+<p align="center">
+  <img src="docs/figures/graphical-abstract.png" width="800" alt="An enzyme sequence and substrate SMILES pass through a shared interaction block and three task-specific branches to predict Km, kcat and measured kcat/Km.">
+</p>
+
 Enz2Prop predicts three measured enzyme kinetic quantities from a protein sequence and a substrate SMILES string: **Km**, **kcat**, and **kcat/Km**. Frozen ESM2-650M residue embeddings and CheMeleon atom embeddings feed a shared interaction block. Each endpoint has its own second interaction block and scalar head. The ensemble averages three predictions per endpoint in log₁₀ space.
 
-![Enz2Prop architecture, endpoint readouts and three-seed ensemble](docs/figures/architecture.svg)
+[Architecture diagram and training details](docs/architecture.md)
 
 ## Predict
 
