@@ -1,6 +1,34 @@
 # Checkpoints and ensembles
 
-The released raw-input ensemble loads through `Predictor.from_checkpoint`. Verify its digest against [the reference manifest](../manifests/enz2prop.json). Training from the reference config writes one joint `best.pt` per seed with three scalers. To freeze new joint fits, list the same selected checkpoint once per endpoint for each seed. The freeze, evaluate and aggregate commands below accept those entries.
+## Freeze your trained ensemble
+
+After [training the three reference seeds](../README.md#train-locally), run the following from the repository root. Each seed uses one joint checkpoint for all three endpoints. The selection records the checkpoint path and the digest saved when the fit finished.
+
+```bash
+uv run --locked python - <<'PY'
+from pathlib import Path
+from enz2prop.config import ENDPOINTS
+from enz2prop.provenance import read_json, write_json
+
+runs = Path("runs")
+seeds = [0, 10, 20]
+members = []
+for seed in seeds:
+    fit = runs / f"seed-{seed}"
+    receipt = read_json(fit / "COMPLETE.json")
+    checkpoint = {"path": f"seed-{seed}/best.pt", "sha256": receipt["checkpoint_sha256"]}
+    for endpoint in ENDPOINTS:
+        members.append({"endpoint": endpoint, "seed": seed, "checkpoint": checkpoint})
+
+write_json(runs / "selection.json", {
+    "dataset_id": read_json(runs / "seed-0" / "plan.json")["dataset_id"],
+    "endpoints": list(ENDPOINTS), "seeds": seeds, "members": members,
+}, exclusive=True)
+PY
+uv run --locked enz2prop freeze runs/selection.json runs/frozen.json
+```
+
+Use `runs/frozen.json` with [the prediction example](../README.md#predict-with-your-trained-ensemble).
 
 ## Freeze and terminal evaluation
 

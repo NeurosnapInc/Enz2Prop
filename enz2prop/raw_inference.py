@@ -1,4 +1,4 @@
-"""Offline raw sequence and SMILES prediction with the released joint checkpoint."""
+"""Offline raw sequence and SMILES prediction with a bundled joint ensemble."""
 
 import math
 import torch
@@ -20,7 +20,7 @@ class RawPredictor:
             10,
             20,
         ]:
-            raise ValueError("Expected the released three-seed Enz2Prop checkpoint")
+            raise ValueError("Expected a bundled Enz2Prop checkpoint with seeds 0, 10 and 20")
         opts = dict(p["protein_config"])
         if opts.pop("model_type") != "esm":
             raise ValueError("Expected an ESM2 protein encoder")

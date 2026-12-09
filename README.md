@@ -8,32 +8,32 @@ Enz2Prop predicts three measured enzyme kinetic quantities from a protein sequen
 
 [Architecture diagram and training details](docs/architecture.md)
 
-## Predict
+[Run Enz2Prop on Neurosnap](https://neurosnap.ai/service/Enz2Prop) to predict kinetics from enzyme sequences and substrate molecules in your browser.
 
-From the checkout, use uv to create the Python 3.12 environment with the locked PyTorch and raw-input dependencies.
+## Train locally
 
-```bash
-uv sync --locked --extra inference
-```
-
-Supply the verified ensemble checkpoint on the execution machine. The bundle includes both encoders, all three fitted members, their training scalers, and the vocabulary. The checkpoint must be supplied separately. [Checkpoint identity](manifests/enz2prop.json)
-
-```python
-from enz2prop import Predictor
-
-model = Predictor.from_checkpoint("Enz2Prop-ESM2-CheMeleon-x3.pt", device="cuda")
-log10_kinetics = model.predict(sequence, substrate_smiles)
-```
-
-## Train and ablate
-
-The reference config trains one joint model per seed. Supply a directory with the three endpoint manifests and matching frozen feature banks. Use separate output directories for seeds 0, 10, and 20. [Dataset format](docs/data-contract.md)
+To run Enz2Prop locally, train the ensemble on your own data. Prepare the three [endpoint manifests](docs/data-contract.md) and their [ESM2-650M and CheMeleon feature banks](docs/experiments.md#prepare-the-encoder-features). Set `DATASET` to the resulting directory and run the reference configuration once per seed.
 
 ```bash
-uv run --locked enz2prop config configs/reference/enz2prop.toml
-uv run --locked enz2prop train --config configs/reference/enz2prop.toml \
-  --dataset /data/catlog/esm2-650m-chemeleon --seed 0 --device cuda:0 --output runs/seed-0
+DATASET=/path/to/your/prepared/dataset
+for seed in 0 10 20; do
+  uv run --locked enz2prop train --config configs/reference/enz2prop.toml \
+    --dataset "$DATASET" --seed "$seed" --device cuda:0 --output "runs/seed-$seed" || break
+done
 ```
+
+## Predict with your trained ensemble
+
+Each completed fit writes its selected checkpoint to `runs/seed-<seed>/best.pt`. After all three fits finish, [create the ensemble manifest](docs/reproduction.md#freeze-your-trained-ensemble) at `runs/frozen.json`.
+
+For the pairs you want to score, prepare features with the same encoders and list the cache keys in `pairs.json`, for example `[{"sequence_sha256": "<sequence hash>", "graph_key": "<substrate key>"}]`. The three endpoints share feature banks, so the prediction command can use the `km.json` manifest to score all three. It returns the ensemble's log₁₀ predictions in input order.
+
+```bash
+PAIR_DATASET=/path/to/prepared/prediction/features
+uv run --locked python examples/predict.py runs/frozen.json "$PAIR_DATASET/km.json" pairs.json --device cuda:0
+```
+
+## Ablations
 
 The 15 joint ablation configs vary the encoders or interaction architecture. The single-task ablation trains a separate model for each endpoint with the same frozen ESM2-650M and CheMeleon features, for nine fits across three seeds. [Joint configs](configs/ablations/joint) · [Single-task training](docs/experiments.md#single-task-training) · [Prepare encoder features](docs/experiments.md#prepare-the-encoder-features) · [Training and selection](docs/architecture.md)
 
