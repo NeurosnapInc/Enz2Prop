@@ -1,22 +1,23 @@
-"""Align the three measured target views by pair identity, retaining missing-label masks."""
+"""Align the configured target views by pair identity, retaining missing-label masks."""
 
 from collections import defaultdict
 from pathlib import Path
 import torch
 
-from .config import ENDPOINTS
 from .data import Dataset, to_device, train_scaler
 from .contracts import ATOM_CONTRACTS, PROTEIN_CONTRACTS
 
 
 class JointDataset:
     def __init__(self, data_dir, *, model):
-        self.views = {ep: Dataset(Path(data_dir) / f"{ep}.json") for ep in ENDPOINTS}
+        self.endpoints = model.endpoints
+        self.views = {ep: Dataset(Path(data_dir) / f"{ep}.json") for ep in self.endpoints}
         train_identity = {}
         index_ids = {}
         labels = defaultdict(dict)
         self.validation, self.scalers, self.contracts = {}, {}, {}
-        first = self.views[ENDPOINTS[0]].spec
+        self.feature_view = self.views[self.endpoints[0]]
+        first = self.feature_view.spec
         self.release = first["dataset_id"]
         for ep, ds in self.views.items():
             if (
@@ -45,8 +46,11 @@ class JointDataset:
                 ):
                     raise ValueError("Inconsistent TRAIN pair identity across endpoints")
                 labels[ident][ep] = row["target"]
-        self.train = sorted(train_identity.values(), key=lambda row: row["row_index"])
-        self.val = self.validation[ENDPOINTS[0]]
+        # Single-task shuffles start from the endpoint manifest's original row order.
+        self.train = list(train_identity.values())
+        if len(self.endpoints) > 1:
+            self.train.sort(key=lambda row: row["row_index"])
+        self.val = self.validation[self.endpoints[0]]
 
         def identity(row):
             return (row["pair_id"], row["row_index"], row["sequence_sha256"], row["graph_key"])
@@ -58,10 +62,12 @@ class JointDataset:
             raise ValueError("Unexpected validation order or TRAIN/validation overlap")
         # Missing measurements stay NaN. Only the observed entries are ever used in a loss.
         self.targets = torch.tensor(
-            [[labels[r["pair_id"]].get(ep, float("nan")) for ep in ENDPOINTS] for r in self.train],
+            [
+                [labels[r["pair_id"]].get(ep, float("nan")) for ep in self.endpoints]
+                for r in self.train
+            ],
             dtype=torch.float32,
         )
-        self.feature_view = self.views[ENDPOINTS[0]]
 
     def preload(self, device):
         store = self.feature_view.resident_features(device)
@@ -77,7 +83,7 @@ class JointDataset:
         batch = self.inputs([self.train[int(i)] for i in indices], device)
         targets = self.targets[indices]
         indices_by_ep, scaled = {}, {}
-        for col, ep in enumerate(ENDPOINTS):
+        for col, ep in enumerate(self.endpoints):
             values = targets[:, col]
             keep = torch.where(torch.isfinite(values))[0]
             if keep.numel():

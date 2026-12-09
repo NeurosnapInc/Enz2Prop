@@ -72,7 +72,7 @@ def loss_sum(prediction, target, config):
 
 
 def fit(config, dataset, asset=None, output=None, *, seed, device="cuda", resident_store=None):
-    """Train one joint checkpoint for all three endpoints in a new output directory."""
+    """Train one seed for the endpoints selected by the config in a new directory."""
     from .joint_training import fit_joint
 
     if type(seed) is not int or not 0 <= seed < 2**32:
@@ -80,7 +80,9 @@ def fit(config, dataset, asset=None, output=None, *, seed, device="cuda", reside
     if asset is not None:
         raise ValueError("Enz2Prop training takes frozen cached atom features in the dataset")
     if (config.training.selection_metric, config.training.selection_mode) != ("mae", "min"):
-        raise ValueError("Joint checkpoint selection minimizes macro validation MAE")
+        raise ValueError(
+            "Checkpoint selection minimizes mean validation MAE over trained endpoints"
+        )
     directory = Path(output)
     data = JointDataset(dataset, model=config.model)
     if config.training.preload_features:

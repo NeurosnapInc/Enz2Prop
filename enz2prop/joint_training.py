@@ -1,11 +1,10 @@
-"""Fit and freeze one weights-only model per seed, selecting one epoch for all endpoints."""
+"""Fit one model per seed and select its epoch on the configured endpoints."""
 
 import math
 import time
 
 import torch
 
-from .config import ENDPOINTS
 from .evaluate import prediction_document, score
 from .models.shared_first import Enz2Prop
 from .provenance import read_json, sha256, write_json
@@ -16,9 +15,12 @@ METRICS = ("mae", "mse", "rmse", "r2", "spearman")
 
 def equal_endpoint_loss(predictions, targets, scales, n_rows, batch_size, recipe):
     # An epoch contributes the mean observed standardized loss of each endpoint equally.
+    if len(scales) == 1:
+        (ep,) = scales
+        return loss_sum(predictions[ep], targets[ep], recipe) / batch_size
     return sum(
         loss_sum(value, targets[ep], recipe)
-        * (n_rows / (len(ENDPOINTS) * batch_size * scales[ep]["n"]))
+        * (n_rows / (len(scales) * batch_size * scales[ep]["n"]))
         for ep, value in predictions.items()
     )
 
@@ -26,10 +28,10 @@ def equal_endpoint_loss(predictions, targets, scales, n_rows, batch_size, recipe
 @torch.inference_mode()
 def predict_validation(model, data, device, batch_size):
     model.eval()
-    predictions = {ep: [] for ep in ENDPOINTS}
+    predictions = {ep: [] for ep in data.endpoints}
     for i in range(0, len(data.val), batch_size):
         out = model(data.inputs(data.val[i : i + batch_size], device))
-        for ep in ENDPOINTS:
+        for ep in data.endpoints:
             scale = data.scalers[ep]
             x = out[ep] * scale["std"] + scale["mean"]
             if x.shape != (min(batch_size, len(data.val) - i),) or not torch.isfinite(x).all():
@@ -42,6 +44,8 @@ def fit_joint(
     config, data, seed, directory, plan_sha=None, *, device="cuda", architecture="enz2prop"
 ):
     c = config.training
+    endpoints = config.model.endpoints
+    single_task = config.model.single_task_endpoint is not None
     sdpa = architecture == "enz2prop"
     if not sdpa and (architecture != "shared_first_v1" or config.model.molecule_encoder != "kermt"):
         raise ValueError("Expected Enz2Prop or the original joint KERMT architecture")
@@ -67,17 +71,21 @@ def fit_joint(
     set_seed(seed)
     batches = math.ceil(len(data.train) / c.batch_size)
     epochs = epoch_plans(seed, len(data.train), c.epochs)
+    parameters = sum(p.numel() for p in model.parameters())
+    shared = (
+        0
+        if single_task
+        else sum(p.numel() for k, p in model.named_parameters() if not k.startswith("branches."))
+    )
     write_json(
         directory / "model.json",
         {
             "seed": seed,
-            "parameters": sum(p.numel() for p in model.parameters()),
-            "shared_parameters": sum(
-                p.numel() for k, p in model.named_parameters() if not k.startswith("branches.")
-            ),
-            "private_parameters_per_head": sum(
-                p.numel() for p in model.branches[ENDPOINTS[0]].parameters()
-            ),
+            "parameters": parameters,
+            "shared_parameters": shared,
+            "private_parameters_per_head": parameters
+            if single_task
+            else sum(p.numel() for p in model.branches[endpoints[0]].parameters()),
             "parameter_tensors": len(list(model.parameters())),
             "plan_sha256": plan_sha,
         },
@@ -94,7 +102,7 @@ def fit_joint(
                 group["lr"] = group["max_lr"] * rate_factor(step, batches, c)
             for j in range(0, len(ix), c.microbatch):
                 batch, masks, targets = data.batch(ix[j : j + c.microbatch], device)
-                predictions = model(batch, masks)
+                predictions = model(batch, None if single_task else masks)
                 loss = equal_endpoint_loss(
                     predictions, targets, data.scalers, len(order), len(ix), c
                 )
@@ -141,8 +149,8 @@ def fit_joint(
                     flush=True,
                 )
         preds = predict_validation(model, data, device, c.microbatch)
-        metrics = {ep: score(data.validation[ep], preds[ep], METRICS) for ep in ENDPOINTS}
-        macro = math.fsum(metrics[ep]["mae"] for ep in ENDPOINTS) / len(ENDPOINTS)
+        metrics = {ep: score(data.validation[ep], preds[ep], METRICS) for ep in endpoints}
+        macro = math.fsum(metrics[ep]["mae"] for ep in endpoints) / len(endpoints)
         improved = macro < best
         current = {"epoch": epoch, "step": step, "macro_mae": macro, "metrics": metrics}
         if improved:
@@ -153,7 +161,7 @@ def fit_joint(
                 "dataset_contracts": data.contracts,
                 "state_dict": model.state_dict(),
                 "config": config.to_dict(),
-                "endpoints": list(ENDPOINTS),
+                "endpoints": list(endpoints),
                 "scalers": data.scalers,
                 "seed": seed,
                 "selection": current,
@@ -164,7 +172,7 @@ def fit_joint(
             torch.save(cp, temp)
             temp.replace(directory / "best.pt")
             cp_hash = sha256(directory / "best.pt")
-            for ep in ENDPOINTS:
+            for ep in endpoints:
                 doc = prediction_document(
                     data.views[ep],
                     "val",
@@ -180,7 +188,7 @@ def fit_joint(
         write_json(directory / "history.json", history)
         print(
             f"seed {seed} epoch {epoch} | "
-            + " | ".join(f"{ep} MAE {metrics[ep]['mae']:.5f}" for ep in ENDPOINTS)
+            + " | ".join(f"{ep} MAE {metrics[ep]['mae']:.5f}" for ep in endpoints)
             + f" | best mean {best:.5f} | patience {stale}/{c.patience} | {elapsed:.1f}s",
             flush=True,
         )
@@ -191,7 +199,7 @@ def fit_joint(
     replay = predict_validation(model, data, device, c.microbatch)
     cp_hash = sha256(directory / "best.pt")
     deltas, files = {}, {}
-    for ep in ENDPOINTS:
+    for ep in endpoints:
         path = directory / f"best-val-{ep}.json"
         doc = read_json(path)
         if doc["member"] != {"seed": seed, "checkpoint_sha256": cp_hash}:

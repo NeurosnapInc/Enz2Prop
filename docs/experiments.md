@@ -2,6 +2,22 @@
 
 Use [the reference joint model](../configs/reference/enz2prop.toml) and its [15 ablations](../configs/ablations/joint) for the measured encoder and architecture comparisons. The train command takes a dataset directory containing the three endpoint manifests. Explicit joint plans use this directory for `dataset` and omit the molecule checkpoint field.
 
+## Single-task training
+
+The [single-task configs](../configs/ablations/single-task) use the same frozen ESM2-650M and CheMeleon features as the reference. Each fit reads only its endpoint's manifest and learns its own input projections, local layers, both residue–atom interaction blocks, and readout. The efficiency model trains on measured `kcat_over_km`. Set `DATASET` to the directory containing the cached endpoint manifests.
+
+```bash
+for endpoint in km kcat kcat_over_km; do
+  for seed in 0 10 20; do
+    uv run --locked enz2prop train --config "configs/ablations/single-task/${endpoint}.toml" \
+      --dataset "$DATASET" --seed "$seed" --device cuda:0 \
+      --output "runs/single-task/${endpoint}/seed-${seed}" || exit 1
+  done
+done
+```
+
+Each fit standardizes its observed training labels and selects the earliest checkpoint with the lowest validation MAE for its endpoint. The joint reference selects one epoch per seed using mean validation MAE across all three endpoints. To evaluate the single-task ensembles, list each of the nine selected checkpoints under its own endpoint and seed in the [freeze specification](reproduction.md#freeze-and-terminal-evaluation). Average the three predictions for each endpoint in log₁₀ space. [Matched results](results/README.md#joint-and-single-task-training)
+
 ## Explicit plans
 
 An experiment plan lists every run, avoiding implicit expansion:

@@ -4,7 +4,7 @@ The released raw-input ensemble loads through `Predictor.from_checkpoint`. Verif
 
 ## Freeze and terminal evaluation
 
-Create a selection spec listing every intended endpoint/seed/checkpoint. The example shows one endpoint and two seeds. For the full Enz2Prop ensemble, list all three endpoints for seeds 0, 10, and 20.
+Create a selection spec listing every intended endpoint/seed/checkpoint. The example shows one endpoint and two seeds. For the full Enz2Prop ensemble, list all three endpoints for seeds 0, 10, and 20. For the single-task ablation, each of the nine entries points to the checkpoint trained for that specific endpoint and seed.
 
 ```json
 {

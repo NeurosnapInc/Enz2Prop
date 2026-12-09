@@ -1,9 +1,9 @@
-"""Load a joint Enz2Prop checkpoint for one measured endpoint."""
+"""Load an Enz2Prop checkpoint for one of its trained endpoints."""
 
 import math
 import torch
 
-from .config import ENDPOINTS, from_dict
+from .config import from_dict
 from .models.shared_first import Enz2Prop
 from .provenance import sha256
 
@@ -15,11 +15,16 @@ def validate_bundle(bundle, *, endpoint=None):
         "enz2prop",
         "shared_first_v1",
     ):
-        raise ValueError("Unsupported joint checkpoint")
-    if bundle["endpoints"] != list(ENDPOINTS) or endpoint not in ENDPOINTS:
-        raise ValueError("Expected a joint model with all three measured endpoints")
+        raise ValueError("Unsupported Enz2Prop checkpoint")
     config = from_dict(bundle["config"])
-    if bundle["architecture"] == "shared_first_v1" and config.model.molecule_encoder != "kermt":
+    if (
+        bundle["endpoints"] != list(config.model.endpoints)
+        or endpoint not in config.model.endpoints
+    ):
+        raise ValueError("Checkpoint endpoints disagree with the recipe or requested endpoint")
+    if bundle["architecture"] == "shared_first_v1" and (
+        config.model.molecule_encoder != "kermt" or config.model.single_task_endpoint is not None
+    ):
         raise ValueError("Expected a joint KERMT checkpoint")
     scale = bundle["scalers"][endpoint]
     if not math.isfinite(scale["mean"]) or not math.isfinite(scale["std"]) or scale["std"] <= 0:

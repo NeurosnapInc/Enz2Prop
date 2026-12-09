@@ -62,7 +62,8 @@ def test_joint_recipe(path):
 
 
 @pytest.mark.parametrize("via_plan", [False, True], ids=["train", "run-plan"])
-def test_train_and_evaluate_joint_config(tmp_path, via_plan):
+@pytest.mark.parametrize("endpoint", [None, *ENDPOINTS], ids=["joint", *ENDPOINTS])
+def test_train_and_evaluate_config(tmp_path, via_plan, endpoint):
     """Train, freeze and score through the CLI on tiny synthetic cache manifests."""
     from enz2prop.cli import main
     from enz2prop import Predictor
@@ -70,9 +71,11 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
     from enz2prop.evaluate import evaluate_bundle
     from enz2prop.provenance import binding, read_json, write_json
 
+    endpoints = ENDPOINTS if endpoint is None else (endpoint,)
+    recipe = REFERENCE if endpoint is None else CONFIGS / f"ablations/single-task/{endpoint}.toml"
     cfg = tmp_path / "smoke.toml"
     cfg.write_text(
-        f'extends = "{REFERENCE}"\n[model]\ninteraction_width = 8\n'
+        f'extends = "{recipe}"\n[model]\ninteraction_width = 8\n'
         "[training]\nepochs = 1\nwarmup_epochs = 0\nbatch_size = 2\nmicrobatch = 2\n"
     )
     datasets = tmp_path / "data"
@@ -82,7 +85,7 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
     torch.save(torch.ones(2, protein["width"]), datasets / "seq.pt")
     write_json(datasets / "features.json", {"s": binding(datasets / "seq.pt")})
     torch.save({"a": torch.ones(2, molecule["width"])}, datasets / "atoms.pt")
-    for ep in ENDPOINTS:
+    for ep in endpoints:
         splits = {}
         for split, start in (("train", 0), ("val", 4)):
             rows = [
@@ -97,6 +100,10 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
                 for i in range(start, start + 4)
             ]
             path = datasets / f"{ep}-{split}.json"
+            if split == "train":
+                rows.reverse()
+            else:
+                rows[-1].update(observed=False, target=None)
             write_json(path, rows)
             splits[split] = binding(path)
         write_json(
@@ -113,6 +120,11 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
                 features=binding(datasets / "features.json"),
             ),
         )
+    if endpoint is not None:
+        from enz2prop.joint_data import JointDataset
+
+        train_data = JointDataset(datasets, model=load_config(cfg).model)
+        assert [row["row_index"] for row in train_data.train] == [3, 2, 1, 0]
     out = tmp_path / "seed-0"
     if via_plan:
         plan, resolved = tmp_path / "plan.json", tmp_path / "resolved.json"
@@ -151,25 +163,39 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
             ]
         )
     checkpoint = binding(out / "best.pt")
+    cp = torch.load(checkpoint["path"], map_location="cpu", weights_only=True)
+    assert tuple(cp["endpoints"]) == endpoints
+    assert set(cp["scalers"]) == set(cp["dataset_contracts"]) == set(endpoints)
+    assert {k.split(".")[1] for k in cp["state_dict"] if k.startswith("branches.")} == set(
+        endpoints
+    )
+    if endpoint is not None:
+        from enz2prop.checkpoints import validate_bundle
+
+        assert read_json(out / "model.json")["shared_parameters"] == 0
+        assert cp["selection"]["macro_mae"] == cp["selection"]["metrics"][endpoint]["mae"]
+        other = next(ep for ep in ENDPOINTS if ep != endpoint)
+        with pytest.raises(ValueError, match="endpoint"):
+            validate_bundle(cp, endpoint=other)
     spec = tmp_path / "spec.json"
     write_json(
         spec,
         dict(
             dataset_id="smoke",
-            endpoints=list(ENDPOINTS),
+            endpoints=list(endpoints),
             seeds=[0],
-            members=[dict(endpoint=ep, seed=0, checkpoint=checkpoint) for ep in ENDPOINTS],
+            members=[dict(endpoint=ep, seed=0, checkpoint=checkpoint) for ep in endpoints],
         ),
     )
     frozen = tmp_path / "frozen.json"
     main(["freeze", str(spec), str(frozen)])
     with pytest.raises(FileExistsError):
         main(["freeze", str(spec), str(frozen)])
-    data = Dataset(datasets / "km.json")
+    data = Dataset(datasets / f"{endpoints[0]}.json")
     with pytest.raises(ValueError, match="frozen"):
         evaluate_bundle(out / "best.pt", checkpoint["sha256"], data, "test", tmp_path / "test.json")
     predicted = Predictor.from_manifest(frozen).predict(data.rows("val"), data=data)
-    for ep in ENDPOINTS:
+    for ep in endpoints:
         scored = tmp_path / f"{ep}-scored.json"
         main(
             [
@@ -205,4 +231,4 @@ def test_train_and_evaluate_joint_config(tmp_path, via_plan):
                 str(scored),
             ]
         )
-        assert read_json(metrics)["metrics"]["n"] == 4
+        assert read_json(metrics)["metrics"]["n"] == 3

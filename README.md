@@ -35,7 +35,7 @@ uv run --locked enz2prop train --config configs/reference/enz2prop.toml \
   --dataset /data/catlog/esm2-650m-chemeleon --seed 0 --device cuda:0 --output runs/seed-0
 ```
 
-The 15 ablation configs inherit the reference and specify the tested changes. Encoder variants require the matching protein and molecule caches. [Reference config](configs/reference/enz2prop.toml) · [Ablation configs](configs/ablations/joint) · [Prepare encoder features](docs/experiments.md#prepare-the-encoder-features) · [Training and selection](docs/architecture.md)
+The 15 joint ablation configs vary the encoders or interaction architecture. The single-task ablation trains a separate model for each endpoint with the same frozen ESM2-650M and CheMeleon features, for nine fits across three seeds. [Joint configs](configs/ablations/joint) · [Single-task training](docs/experiments.md#single-task-training) · [Prepare encoder features](docs/experiments.md#prepare-the-encoder-features) · [Training and selection](docs/architecture.md)
 
 ## Results
 
@@ -45,7 +45,7 @@ On the CatLog random holdout, reference MAE was **0.456** for Km, **0.507** for 
 
 ![Absolute MAE at four OOD sequence-identity cutoffs](docs/figures/benchmark-ood-mae.svg)
 
-[Encoder and architecture plots, absolute MAEs and sample counts](docs/results/README.md)
+[Encoder and architecture results](docs/results/README.md) · [Joint vs. single-task MAE](docs/results/README.md#joint-and-single-task-training)
 
 ## Development
 

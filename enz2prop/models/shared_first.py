@@ -47,6 +47,11 @@ class Enz2Prop(nn.Module):
         if config.tied_exchange:
             for ep in ENDPOINTS[1:]:
                 self.branches[ep].exchange = self.branches[ENDPOINTS[0]].exchange
+        if config.single_task_endpoint is not None:
+            # The reported fits initialized in reference order before retaining one branch.
+            for ep in ENDPOINTS:
+                if ep != config.single_task_endpoint:
+                    del self.branches[ep]
 
     def forward(self, batch, rows_by_endpoint=None):
         """With row indices, only the corresponding observed targets activate each branch."""

@@ -25,8 +25,18 @@ class ModelConfig:
     molecule_encoder: str = "chemeleon"
     uniform_attention: bool = False
     tied_exchange: bool = False
+    single_task_endpoint: str | None = None
+
+    @property
+    def endpoints(self):
+        return ENDPOINTS if self.single_task_endpoint is None else (self.single_task_endpoint,)
 
     def __post_init__(self):
+        if self.single_task_endpoint is not None:
+            if self.single_task_endpoint not in ENDPOINTS:
+                raise ValueError(f"Unknown single-task endpoint: {self.single_task_endpoint}")
+            if self.tied_exchange:
+                raise ValueError("Tying exchanges requires multiple endpoints")
         if (
             type(self.interaction_width) is not int
             or self.interaction_width < 4
@@ -103,7 +113,11 @@ class Config:
     training: TrainConfig = field(default_factory=TrainConfig)
 
     def to_dict(self):
-        return asdict(self)
+        value = asdict(self)
+        if self.model.single_task_endpoint is None:
+            # Keep the serialized recipe of existing joint checkpoints and plans.
+            del value["model"]["single_task_endpoint"]
+        return value
 
 
 def from_dict(value):
@@ -133,7 +147,7 @@ def load_config(path):
 
 
 def differences(reference, candidate):
-    a, b = reference.to_dict(), candidate.to_dict()
+    a, b = asdict(reference), asdict(candidate)
     return {
         f"{s}.{k}": {"reference": a[s][k], "candidate": v}
         for s, fields in b.items()

@@ -1,0 +1,4 @@
+extends = "../../reference/enz2prop.toml"
+
+[model]
+single_task_endpoint = "km"

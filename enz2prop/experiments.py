@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .config import ENDPOINTS, load_config, differences
+from .config import from_dict, load_config, differences
 from .provenance import read_json, write_json, sha256, source_record
 
 
@@ -26,7 +26,7 @@ def resolve_plan(path):
             raise ValueError("Invalid seed")
         dataset = (path.parent / run["dataset"]).resolve()
         if "molecule_checkpoint" in run or "chemeleon" in run:
-            raise ValueError("Joint training uses the cached atom features in each dataset")
+            raise ValueError("Training uses the cached atom features in each dataset")
         resolved.append(
             {
                 "id": run["id"],
@@ -34,7 +34,9 @@ def resolve_plan(path):
                 "reference_differences": differences(reference, config),
                 "seed": seed,
                 "dataset": str(dataset),
-                "dataset_manifests": {ep: sha256(dataset / f"{ep}.json") for ep in ENDPOINTS},
+                "dataset_manifests": {
+                    ep: sha256(dataset / f"{ep}.json") for ep in config.model.endpoints
+                },
                 "output": str(output),
                 "device": run["device"],
             }
@@ -51,7 +53,6 @@ def resolve_plan(path):
 
 
 def execute_plan(plan, receipt):
-    from .config import from_dict
     from .train import fit
 
     if plan["source"]["files"] != source_record()["files"]:
@@ -61,9 +62,10 @@ def execute_plan(plan, receipt):
     for run in plan["runs"]:
         if Path(run["output"]).exists():
             raise FileExistsError(run["output"])
-        current = {ep: sha256(Path(run["dataset"]) / f"{ep}.json") for ep in ENDPOINTS}
+        endpoints = from_dict(run["config"]).model.endpoints
+        current = {ep: sha256(Path(run["dataset"]) / f"{ep}.json") for ep in endpoints}
         if current != run["dataset_manifests"]:
-            raise ValueError("Joint dataset manifest changed after plan resolution")
+            raise ValueError("Dataset manifest changed after plan resolution")
     write_json(receipt, plan, exclusive=True)
     for run in plan["runs"]:
         fit(

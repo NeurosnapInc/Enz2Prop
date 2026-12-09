@@ -53,7 +53,20 @@ The first nine rows cross three protein encoders with three molecular encoders. 
 
 All three architecture ablations use the reference protein and molecule encoders. The plotted MAEs are point estimates on each cohort. OOD cohorts overlap and the smallest efficiency cohort has 35 measurements.
 
-Regenerate all four figures from the checkout with the locked plotting dependencies.
+## Joint and single-task training
+
+MAE in log₁₀ units on the same labeled pairs. Each ensemble averages predictions from seeds 0, 10, and 20. The joint model selects one epoch per seed across all endpoints. Each single-task model selects its epoch using its own validation MAE. [Training configs and commands](../experiments.md#single-task-training)
+
+| Endpoint | Training | Validation | Random test | OOD40 | OOD60 | OOD80 | OOD99 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Km | Joint | 0.452 | 0.456 | 0.711 | 0.685 | 0.669 | 0.643 |
+| Km | Single-task | 0.445 | 0.452 | 0.690 | 0.669 | 0.649 | 0.626 |
+| kcat | Joint | 0.509 | 0.507 | 1.083 | 0.935 | 0.903 | 0.950 |
+| kcat | Single-task | 0.514 | 0.511 | 1.076 | 0.938 | 0.909 | 0.967 |
+| Measured kcat/Km | Joint | 0.676 | 0.682 | 1.087 | 0.981 | 0.947 | 0.990 |
+| Measured kcat/Km | Single-task | 0.682 | 0.690 | 1.080 | 0.970 | 0.949 | 1.002 |
+
+## Regenerate the figures
 
 ```bash
 uv run --locked --extra plots python scripts/plot_results.py
